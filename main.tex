@@ -142,7 +142,7 @@ Our audit of \texttt{utils.py}, \texttt{main.py}, and \texttt{optimizer/} turned
 \subsection{Reproduced Baseline Results}
 Table~\ref{tab:ww_repro} and Fig.~\ref{fig:ww_baseline} list the measurements from all 21 baseline runs. With numeric file sorting on Borg (16,707 jobs, $\mathrm{seed}=40$, threshold $0.5$), WaterWise lowers carbon from 47,285.44 to 32,467.14 ($-31.34\%$) and water from 1,140.10 to 908.58 ($-20.31\%$); mean completion time grows from 119.97~s to 127.82~s ($+6.54\%$), and $p_{95}$ latency stays at 326.03~s. Leaving \texttt{os.listdir()} unsorted shifts raw totals by 9.6\% (43,131.82 to 30,251.69 carbon, $-29.86\%$; 1,055.42 to 844.13 water, $-20.02\%$). Across seeds $40$--$42$ on Borg, WaterWise averages $30{,}140.49 \pm 139.20$ carbon and $843.32 \pm 1.19$ water, compared with $42{,}933.93 \pm 198.04$ and $1{,}059.42 \pm 7.12$ for \texttt{base}. Raising the delay threshold from $0.25$ to $1.0$ steadily cuts carbon ($33{,}113.09 \rightarrow 28{,}084.20$) and water ($894.28 \rightarrow 826.64$) as mean latency climbs from $113.80$~s to $121.59$~s.
 
-Alibaba runs (seeds $40$--$42$, $\mathrm{node\_capacity}=35$) expose a bottleneck under heavier load. Here \texttt{base} finishes $15{,}134 \pm 17$ jobs in $35.93$~s ($40{,}790.65$ carbon, $1{,}120.99$ water, $4{,}558.16$~s mean latency), and \texttt{waterwise} finishes $14{,}855 \pm 38$ jobs in $137.60$~s ($35{,}736.54$ carbon, $1{,}047.96$ water). By comparison, \texttt{carbon\_opt} and \texttt{water\_opt} finish only $12{,}562$ and $12{,}569$ jobs and spend $598.12$~s and $571.31$~s in CBC because job deferral without queue lookahead balloons the active MILP backlog.
+Alibaba runs (seeds $40$--$42$, $\mathrm{node\_capacity}=35$) expose a bottleneck under heavier load. Here \texttt{base} finishes $15{,}134 \pm 17$ jobs in $35.93$~s ($40{,}790.66$ carbon, $1{,}120.99$ water, $4{,}558.16$~s mean latency), and \texttt{waterwise} finishes $14{,}855 \pm 38$ jobs in $137.60$~s ($35{,}736.54$ carbon, $1{,}047.96$ water). By comparison, \texttt{carbon\_opt} and \texttt{water\_opt} finish only $12{,}562$ and $12{,}569$ jobs and spend $598.12$~s and $571.31$~s in CBC because job deferral without queue lookahead balloons the active MILP backlog.
 
 \begin{table*}[!t]
 \caption{Reproduced WaterWise Baseline Results on Local Host (1,440 Steps, Seed 40--42)}
@@ -166,7 +166,7 @@ Borg (\texttt{listdir}) & WaterWise (1.0) & 16,707 & 28,084.20 & 826.64 & 121.59
 Borg (\texttt{listdir}) & Carbon-Only (0.5) & 16,707 & 28,298.25 & 909.17 & 123.86 & 6.27 \\
 Borg (\texttt{listdir}) & Water-Only (0.5) & 16,707 & 31,611.83 & 795.74 & 124.27 & 4.89 \\
 \midrule
-Alibaba (\texttt{listdir}) & Base (3 seeds) & 15,134 & 40,790.65 & 1,120.99 & 4,558.16 & 35.93 \\
+Alibaba (\texttt{listdir}) & Base (3 seeds) & 15,134 & 40,790.66 & 1,120.99 & 4,558.16 & 35.93 \\
 Alibaba (\texttt{listdir}) & WaterWise (0.5, 3s) & 14,855 & 35,736.54 & 1,047.96 & 4,590.75 & 137.60 \\
 Alibaba (\texttt{listdir}) & Carbon-Only (0.5) & 12,562 & 41,076.79 & 1,146.62 & 4,396.04 & 598.12 \\
 Alibaba (\texttt{listdir}) & Water-Only (0.5) & 12,569 & 41,118.53 & 1,147.73 & 4,393.56 & 571.31 \\
@@ -313,7 +313,7 @@ Normal & \textbf{A3\_ecotrust\_dt} & 11,662.4 $\pm$ 21.96 & \textbf{137.32 $\pm$
 Normal & A4\_stale\_dt & 11,662.4 $\pm$ 21.96 & 138.04 $\pm$ 1.00 & 28.46 $\pm$ 0.26 & 30.36 $\pm$ 0.31 & 92.87 $\pm$ 0.18 & 0.0 $\pm$ 0.0 & 0.119 $\pm$ 0.014 \\
 Normal & A4\_noisy\_dt & 11,662.4 $\pm$ 21.96 & 120.98 $\pm$ 2.02 & 30.17 $\pm$ 0.25 & 30.36 $\pm$ 0.30 & 92.87 $\pm$ 0.18 & 0.0 $\pm$ 0.0 & 0.135 $\pm$ 0.009 \\
 Normal & A5\_carbon\_only & 11,662.4 $\pm$ 21.96 & 48.90 $\pm$ 0.37 & 30.62 $\pm$ 0.27 & 30.36 $\pm$ 0.31 & 92.87 $\pm$ 0.18 & 0.0 $\pm$ 0.0 & 0.108 $\pm$ 0.010 \\
-Normal & A5\_water\_only & 11,662.4 $\pm$ 21.96 & 184.65 $\pm$ 1.54 & 26.76 $\pm$ 0.24 & 30.38 $\pm$ 0.31 & 92.87 $\pm$ 0.18 & 0.0 $\pm$ 0.0 & 0.106 $\pm$ 0.005 \\
+Normal & A5\_water\_only & 11,662.4 $\pm$ 21.96 & 184.65 $\pm$ 1.54 & 26.76 $\pm$ 0.24 & 30.38 $\pm$ 0.31 & 92.87 $\pm$ 0.18 & 0.0 $\pm$ 0.0 & 0.106 $\pm$ 0.004 \\
 \midrule
 Stress & A1\_round\_robin & 15,430.0 $\pm$ 0.0 & 536.64 $\pm$ 7.35 & 35.94 $\pm$ 0.28 & 30.45 $\pm$ 0.29 & 100.00 $\pm$ 0.00 & 6,256.8 $\pm$ 53.48 & 0.030 $\pm$ 0.007 \\
 Stress & A2\_current\_policy & 14,326.4 $\pm$ 20.26 & 134.52 $\pm$ 1.62 & 28.57 $\pm$ 0.25 & 30.38 $\pm$ 0.30 & 92.85 $\pm$ 0.13 & 0.0 $\pm$ 0.0 & 0.075 $\pm$ 0.020 \\
