@@ -102,6 +102,31 @@ class TestEcoTrustDT(unittest.TestCase):
             ok, _ = sched.audit.verify_chain()
             self.assertTrue(ok)
 
+    def test_polled_telemetry_twin_tracks_inflight_queue(self) -> None:
+        # Two equally eligible EU sites with 1 GPU slot each; burst of 6 jobs threatens 10s SLO
+        specs = [
+            SiteSpec("zurich", "eu", "cloud", 1, 80.0, True, 1.2, 0.12, {"eu": 0.02}),
+            SiteSpec("madrid", "eu", "cloud", 1, 80.0, True, 1.2, 0.12, {"eu": 0.02}),
+        ]
+        def mk_sites():
+            return {
+                "zurich": SiteState(specs[0], True, False, 100.0, 2.0),
+                "madrid": SiteState(specs[1], True, False, 105.0, 2.0),
+            }
+        a2 = EcoTrustScheduler(mk_sites(), SchedulerConfig(arm="A2_current_policy", polled_telemetry_mode=True))
+        a3 = EcoTrustScheduler(mk_sites(), SchedulerConfig(arm="A3_ecotrust_dt", polled_telemetry_mode=True))
+        a2.sync_telemetry(0.0)
+        a3.sync_telemetry(0.0)
+        reqs = [make_req(f"burst_{i}") for i in range(6)]
+        decs_a2 = [a2.schedule_request(r, 1.0) for r in reqs]
+        decs_a3 = [a3.schedule_request(r, 1.0) for r in reqs]
+        # A2 sees unchanged polled snapshot (all 6 pile onto zurich, breaching SLO),
+        # while A3's virtual twin detects rising queue and spills to madrid to protect SLO.
+        self.assertEqual(len({d.selected_site for d in decs_a2}), 1)
+        self.assertEqual(len({d.selected_site for d in decs_a3}), 2)
+        self.assertLess(max(d.total_latency_s for d in decs_a3), max(d.total_latency_s for d in decs_a2))
+        self.assertGreater(sum(d.slo_met for d in decs_a3), sum(d.slo_met for d in decs_a2))
+
 
 if __name__ == "__main__":
     unittest.main()

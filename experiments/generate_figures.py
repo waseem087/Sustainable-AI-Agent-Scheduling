@@ -163,7 +163,65 @@ def main() -> None:
     fig.savefig(FIG_DIR / "fig3_policy_and_overhead.pdf", bbox_inches="tight")
     fig.savefig(FIG_DIR / "fig3_policy_and_overhead.png", bbox_inches="tight")
     plt.close(fig)
-    print("Generated 3 figures in", FIG_DIR)
+
+    # ------------------------------------------------------------------
+    # Fig 4: Volatile & Congested Regime (A2 vs A3 vs A4 vs A5)
+    # ------------------------------------------------------------------
+    if "volatile_congested" in set(edf["scenario"]):
+        vc = edf[edf["scenario"] == "volatile_congested"]
+        vc_arms = [
+            "A2_current_policy",
+            "A3_ecotrust_dt",
+            "A4_stale_dt",
+            "A4_noisy_dt",
+            "A5_carbon_only",
+            "A5_water_only",
+        ]
+        vc_labels = ["A2\n(Current)", "A3\n(EcoTrust)", "A4\n(Stale)", "A4\n(Noisy)", "A5\n(C-Only)", "A5\n(W-Only)"]
+        xv = np.arange(len(vc_arms))
+        wv = 0.36
+
+        fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.7))
+
+        # Panel A: p95 and p99 tail latency
+        ax = axes[0]
+        p95_m = [vc[vc["arm"] == a]["p95_latency_s"].mean() for a in vc_arms]
+        p95_s = [vc[vc["arm"] == a]["p95_latency_s"].std() for a in vc_arms]
+        p99_m = [vc[vc["arm"] == a]["p99_latency_s"].mean() for a in vc_arms]
+        p99_s = [vc[vc["arm"] == a]["p99_latency_s"].std() for a in vc_arms]
+        ax.bar(xv - wv / 2, p95_m, wv, yerr=p95_s, capsize=2, label="p95 Latency", color="#1f77b4")
+        ax.bar(xv + wv / 2, p99_m, wv, yerr=p99_s, capsize=2, label="p99 Latency", color="#d62728")
+        ax.set_xticks(xv)
+        ax.set_xticklabels(vc_labels, fontsize=7.5)
+        ax.set_ylabel("Tail Latency (s)")
+        ax.set_title("(a) Tail Latency Under Congestion")
+        ax.grid(True, axis="y", linestyle=":", alpha=0.5)
+        ax.legend(loc="upper right", frameon=True)
+
+        # Panel B: SLO attainment vs Carbon per 1k
+        ax = axes[1]
+        ax_r = ax.twinx()
+        slo_m = [vc[vc["arm"] == a]["slo_attainment_pct"].mean() for a in vc_arms]
+        slo_s = [vc[vc["arm"] == a]["slo_attainment_pct"].std() for a in vc_arms]
+        c_m = [vc[vc["arm"] == a]["carbon_per_1k"].mean() for a in vc_arms]
+        c_s = [vc[vc["arm"] == a]["carbon_per_1k"].std() for a in vc_arms]
+        b1 = ax.bar(xv - wv / 2, slo_m, wv, yerr=slo_s, capsize=2, label="SLO Attainment (%)", color="#2ca02c")
+        b2 = ax_r.bar(xv + wv / 2, c_m, wv, yerr=c_s, capsize=2, label="Carbon / 1k", color="#ff7f0e")
+        ax.set_xticks(xv)
+        ax.set_xticklabels(vc_labels, fontsize=7.5)
+        ax.set_ylabel("SLO Attainment (%)", color="#2ca02c")
+        ax_r.set_ylabel("Carbon per 1,000 Req.", color="#ff7f0e")
+        ax.set_ylim(75, 96)
+        ax.set_title("(b) SLO Attainment & Carbon (Volatile/Congested)")
+        ax.grid(True, axis="y", linestyle=":", alpha=0.5)
+        ax.legend([b1, b2], ["SLO Attainment (%)", "Carbon / 1k"], loc="upper right", fontsize=7, frameon=True)
+
+        plt.tight_layout()
+        fig.savefig(FIG_DIR / "fig4_volatile_congested.pdf", bbox_inches="tight")
+        fig.savefig(FIG_DIR / "fig4_volatile_congested.png", bbox_inches="tight")
+        plt.close(fig)
+
+    print("Generated figures in", FIG_DIR)
 
 
 if __name__ == "__main__":

@@ -95,33 +95,59 @@ class LightweightDigitalTwin:
         vals = list(series)
         recent_slope = (vals[-1] - vals[max(0, len(vals) - 4)]) / max(1, min(3, len(vals) - 1))
         anchor = ema_val if ema_val is not None else vals[-1]
-        # Damped lookahead (0.5 * horizon_steps effective drift)
-        pred = 0.65 * vals[-1] + 0.35 * anchor + self.trend_beta * recent_slope * min(3, self.horizon_steps)
+        # Damped lookahead over horizon_steps
+        pred = 0.65 * vals[-1] + 0.35 * anchor + self.trend_beta * recent_slope * min(5, self.horizon_steps)
         return max(0.0, pred)
 
-    def predict_site(self, site_id: str, state: SiteState, now_s: float) -> Dict[str, float]:
-        """Predict near-future carbon intensity, water intensity, queue wait, price, and risk."""
-        current_q = state.estimated_queue_wait_s(now_s)
+    def predict_site(
+        self,
+        site_id: str,
+        state: SiteState,
+        now_s: float,
+        polled_queue_s: float | None = None,
+        polled_free_slots: int | None = None,
+    ) -> Dict[str, float]:
+        """Predict near-future carbon intensity, water intensity, queue wait, price, and risk.
+
+        When polled_queue_s / polled_free_slots are supplied (remote telemetry polling):
+        - mode == "lookahead" (EcoTrust-DT) uses its synchronized virtual replica (live state)
+          plus trend lookahead.
+        - mode == "current" relies strictly on the last polled telemetry snapshot.
+        - mode == "stale" uses the lagged history snapshot.
+        - mode == "noisy" perturbs the virtual replica estimate with Gaussian noise.
+        """
+        live_q = state.estimated_queue_wait_s(now_s)
+        live_free = state.free_slots(now_s)
+        obs_q = polled_queue_s if (polled_queue_s is not None and self.mode == "current") else live_q
+        obs_free = polled_free_slots if (polled_free_slots is not None and self.mode == "current") else live_free
+
         current_p = state.spec.base_price_per_kwh * state.price_multiplier
         h = self.histories.get(site_id)
         if h is None:
             return {
                 "carbon_intensity": state.carbon_intensity,
                 "water_intensity": state.water_intensity,
-                "queue_wait_s": current_q,
+                "queue_wait_s": obs_q,
                 "price": current_p,
                 "risk": 0.0 if state.available else 1.0,
             }
 
         pred_ci = self._forecast_series(h.carbon, h.carbon_ema, state.carbon_intensity)
         pred_wi = self._forecast_series(h.water, h.water_ema, state.water_intensity)
-        pred_q = self._forecast_series(h.queue_wait, h.queue_ema, current_q)
-        # Blend instantaneous queue with predicted queue trend
-        if self.mode == "lookahead":
-            pred_q = 0.60 * current_q + 0.40 * pred_q
+        if self.mode == "current":
+            pred_q = obs_q
+        elif self.mode == "stale":
+            pred_q = self._forecast_series(h.queue_wait, h.queue_ema, obs_q)
+        elif self.mode == "noisy":
+            noise = self._rng.gauss(0.0, max(1.0, abs(live_q) * self.noise_std_frac))
+            pred_q = max(0.0, live_q + noise)
+        else:
+            # Lookahead: virtual replica live queue + queue growth trend
+            trend_q = self._forecast_series(h.queue_wait, h.queue_ema, live_q)
+            pred_q = max(live_q, 0.70 * live_q + 0.30 * trend_q)
 
         # Risk rises with utilization saturation and recent outage history
-        free_ratio = state.free_slots(now_s) / max(1, state.spec.gpu_capacity)
+        free_ratio = obs_free / max(1, state.spec.gpu_capacity)
         congestion_risk = max(0.0, 1.0 - free_ratio)
         risk = min(1.0, 0.7 * congestion_risk + 0.3 * h.outage_ema)
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List, Literal
+from typing import Callable, Dict, List, Literal, Tuple
 import time
 
 from .audit import HashChainedAuditLog
@@ -30,6 +30,7 @@ class SchedulerConfig:
     noise_std_frac: float = 0.25
     seed: int = 40
     enable_audit: bool = True
+    polled_telemetry_mode: bool = False
 
 
 class EcoTrustScheduler:
@@ -40,6 +41,8 @@ class EcoTrustScheduler:
         self.config = config
         self._rr_idx = 0
         self._site_ids = list(sites.keys())
+        self._polled_queue_s: Dict[str, float] = {}
+        self._polled_free_slots: Dict[str, int] = {}
 
         twin_mode: TwinMode = "current"
         if config.arm == "A3_ecotrust_dt":
@@ -73,8 +76,20 @@ class EcoTrustScheduler:
 
     def sync_telemetry(self, now_s: float) -> None:
         self.twin.sync_step(self.sites, now_s)
+        if self.config.polled_telemetry_mode:
+            self._polled_queue_s = {
+                sid: st.estimated_queue_wait_s(now_s) for sid, st in self.sites.items()
+            }
+            self._polled_free_slots = {
+                sid: st.free_slots(now_s) for sid, st in self.sites.items()
+            }
 
-    def schedule_request(self, req: AIRequest, now_s: float) -> PlacementDecision:
+    def schedule_request(
+        self,
+        req: AIRequest,
+        now_s: float,
+        env_lookup: Callable[[str, float], Tuple[float, float]] | None = None,
+    ) -> PlacementDecision:
         t0 = time.perf_counter()
         arm = self.config.arm
 
@@ -90,10 +105,19 @@ class EcoTrustScheduler:
                 self._rr_idx += 1
                 feasible = avail_ids
                 rejected = {}
-            return self._finalize_decision(req, chosen, feasible, rejected, {}, now_s, t0)
+            return self._finalize_decision(req, chosen, feasible, rejected, {}, now_s, t0, env_lookup)
 
         # All other arms (A2-A5) enforce HardPolicyFilter first
-        preds = {sid: self.twin.predict_site(sid, st, now_s) for sid, st in self.sites.items()}
+        preds = {
+            sid: self.twin.predict_site(
+                sid,
+                st,
+                now_s,
+                polled_queue_s=self._polled_queue_s.get(sid) if self.config.polled_telemetry_mode else None,
+                polled_free_slots=self._polled_free_slots.get(sid) if self.config.polled_telemetry_mode else None,
+            )
+            for sid, st in self.sites.items()
+        }
         pred_waits = {sid: preds[sid]["queue_wait_s"] for sid in self.sites}
 
         feasible, rejected = HardPolicyFilter.filter_sites(
@@ -106,7 +130,7 @@ class EcoTrustScheduler:
             )
 
         if not feasible:
-            return self._finalize_decision(req, None, feasible, rejected, preds, now_s, t0)
+            return self._finalize_decision(req, None, feasible, rejected, preds, now_s, t0, env_lookup)
 
         # Compute raw candidate metrics on feasible set S(r)
         c_raw, w_raw, l_raw, p_raw, q_raw, r_raw = {}, {}, {}, {}, {}, {}
@@ -147,7 +171,7 @@ class EcoTrustScheduler:
             for sid in feasible
         }
         chosen = min(feasible, key=lambda sid: (scores[sid], sid))
-        return self._finalize_decision(req, chosen, feasible, rejected, preds, now_s, t0)
+        return self._finalize_decision(req, chosen, feasible, rejected, preds, now_s, t0, env_lookup)
 
     def _finalize_decision(
         self,
@@ -158,6 +182,7 @@ class EcoTrustScheduler:
         preds: Dict[str, Dict[str, float]],
         now_s: float,
         t0: float,
+        env_lookup: Callable[[str, float], Tuple[float, float]] | None = None,
     ) -> PlacementDecision:
         if chosen is None:
             dec = PlacementDecision(
@@ -184,8 +209,13 @@ class EcoTrustScheduler:
             net_s = st.spec.base_latency_s.get(req.src_region, 0.05)
             q_wait = st.reserve_slot(now_s, req.service_time_s)
             total_lat = net_s + q_wait + req.service_time_s
-            actual_c = req.energy_kwh * st.carbon_intensity
-            actual_w = req.energy_kwh * st.water_intensity
+            if env_lookup is not None:
+                exec_mid_s = now_s + q_wait + 0.5 * req.service_time_s
+                actual_ci, actual_wi = env_lookup(chosen, exec_mid_s)
+            else:
+                actual_ci, actual_wi = st.carbon_intensity, st.water_intensity
+            actual_c = req.energy_kwh * actual_ci
+            actual_w = req.energy_kwh * actual_wi
             cost = req.energy_kwh * st.spec.base_price_per_kwh * st.price_multiplier
             pr = preds.get(chosen, {})
             pred_c = req.energy_kwh * pr.get("carbon_intensity", st.carbon_intensity)
