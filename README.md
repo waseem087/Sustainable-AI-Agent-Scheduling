@@ -20,17 +20,17 @@ Verifies hard policy enforcement (`0` violations by construction), SHA-256 audit
 python -m unittest discover -s tests -v
 ```
 
-### 2. Reproduce All 70 Paired EcoTrust-DT Runs (~1–2 min)
-Runs arms `A1`–`A5` across 5 seeds (`40–44`) in `normal` (12,558 requests) and `stress` (15,430 requests) regimes:
+### 2. Reproduce All 105 Paired EcoTrust-DT Runs (~2–3 min)
+Runs arms `A1`–`A5` across 5 seeds (`40–44`) in `normal` (12,558 requests), `stress` (15,430 requests), and `volatile_congested` (15,430 requests, 23 GPU slots, interpolated real hourly ramps, 60 s remote telemetry polling):
 ```bash
 python experiments/run_ecotrust_experiments.py
 ```
 Outputs:
-- `results/ecotrust_dt/runs.csv` (all 70 individual runs)
+- `results/ecotrust_dt/runs.csv` (all 105 individual runs)
 - `results/ecotrust_dt/summary_by_arm.csv` (5-seed `mean` and `std` per arm/scenario)
 
-### 3. Regenerate All Paper Figures (~3 s)
-Generates `fig1_waterwise_baseline.pdf/.png`, `fig2_ecotrust_pareto.pdf/.png`, and `fig3_policy_and_overhead.pdf/.png`:
+### 3. Regenerate All 4 Paper Figures (~3 s)
+Generates `fig1_waterwise_baseline.pdf/.png`, `fig2_ecotrust_pareto.pdf/.png`, `fig3_policy_and_overhead.pdf/.png`, and `fig4_volatile_congested.pdf/.png`:
 ```bash
 python experiments/generate_figures.py
 ```

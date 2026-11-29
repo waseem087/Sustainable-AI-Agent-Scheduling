@@ -35,10 +35,10 @@ Run the automated unit and invariant tests:
 ```bash
 python -m unittest discover -s tests -v
 ```
-You should see `Ran 3 tests ... OK`.
+You should see `Ran 4 tests ... OK`.
 
 ## 4. Compile the IEEE Manuscript (`main.tex`)
-- **Overleaf (Recommended):** Upload `main.tex` and the three figure PDFs from `results/figures/` (`fig1_waterwise_baseline.pdf`, `fig2_ecotrust_pareto.pdf`, `fig3_policy_and_overhead.pdf`), then compile with **Normal** mode (not Fast/Draft).
+- **Overleaf (Recommended):** Upload `main.tex` and the four figure PDFs from `results/figures/` (`fig1_waterwise_baseline.pdf`, `fig2_ecotrust_pareto.pdf`, `fig3_policy_and_overhead.pdf`, `fig4_volatile_congested.pdf`), then compile with **Normal** mode (not Fast/Draft).
 - **Local TeX Live / MiKTeX:**
   ```bash
   pdflatex main.tex
