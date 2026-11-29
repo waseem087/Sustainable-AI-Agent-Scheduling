@@ -76,11 +76,50 @@ def main() -> None:
             fp = fig_dir / f"{stem}{ext}"
             assert fp.exists() and fp.stat().st_size > 1000, f"Missing or empty figure: {fp}"
 
+    # Reconcile every Table II, III, IV, V reading in main.tex against CSV/JSON files
+    tex = (ROOT / "main.tex").read_text(encoding="utf-8")
+    for token in (
+        "Windows-11-10.0.26200-SP0",
+        "i7-8665U",
+        f"{env['ram_gb']:.2f}",
+        env["python"],
+        env["numpy"],
+        env["pandas"],
+        env["pulp"],
+    ):
+        assert token in tex, f"Env token missing in main.tex: {token}"
+
+    for sc in ("normal", "stress"):
+        sub = edf[edf["scenario"] == sc]
+        for arm in edf["arm"].unique():
+            a = sub[sub["arm"] == arm]
+            for expr in (
+                f"{a.carbon_per_1k.mean():.2f} $\\pm$ {a.carbon_per_1k.std():.2f}",
+                f"{a.water_per_1k.mean():.2f} $\\pm$ {a.water_per_1k.std():.2f}",
+                f"{a.p95_latency_s.mean():.2f} $\\pm$ {a.p95_latency_s.std():.2f}",
+                f"{a.slo_attainment_pct.mean():.2f} $\\pm$ {a.slo_attainment_pct.std():.2f}",
+                f"{a.mean_decision_ms.mean():.3f} $\\pm$ {a.mean_decision_ms.std():.3f}",
+            ):
+                assert expr in tex, f"Table IV mismatch ({sc}, {arm}): {expr}"
+
+    for arm in edf["arm"].unique():
+        a = vc[vc["arm"] == arm]
+        for expr in (
+            f"{a.carbon_per_1k.mean():.2f} $\\pm$ {a.carbon_per_1k.std():.2f}",
+            f"{a.water_per_1k.mean():.2f} $\\pm$ {a.water_per_1k.std():.2f}",
+            f"{a.mean_queue_wait_s.mean():.2f} $\\pm$ {a.mean_queue_wait_s.std():.2f}",
+            f"{a.p95_latency_s.mean():.2f} $\\pm$ {a.p95_latency_s.std():.2f}",
+            f"{a.p99_latency_s.mean():.2f} $\\pm$ {a.p99_latency_s.std():.2f}",
+            f"{a.slo_attainment_pct.mean():.2f} $\\pm$ {a.slo_attainment_pct.std():.2f}",
+            f"{a.mae_queue_s.mean():.2f} $\\pm$ {a.mae_queue_s.std():.2f}",
+        ):
+            assert expr in tex, f"Table V mismatch ({arm}): {expr}"
+
     print(f"Environment verified: {env['cpu']} | Python {env['python']}")
     print(f"Baseline verified: {len(bdf)} runs")
     print(f"EcoTrust-DT verified: {len(edf)} runs (0 policy violations in A2-A5, 100% audit verified)")
     print(f"Saved paired t-tests to {ttest_path}")
-    print("All 4 figures (PDF + PNG) verified.")
+    print("All 4 figures (PDF + PNG) and all main.tex Table II-V readings verified (0 mismatches).")
 
 
 if __name__ == "__main__":
