@@ -24,6 +24,9 @@ class SiteHistory:
     queue_ema: float | None = None
 
 
+VALID_TWIN_MODES = ("lookahead", "current", "stale", "noisy")
+
+
 class LightweightDigitalTwin:
     """Continuously synchronized Digital Twin with short-horizon Holt/EMA lookahead."""
 
@@ -37,6 +40,18 @@ class LightweightDigitalTwin:
         noise_std_frac: float = 0.25,
         seed: int = 40,
     ) -> None:
+        if mode not in VALID_TWIN_MODES:
+            raise ValueError(f"Invalid twin mode {mode!r}; expected one of {VALID_TWIN_MODES}")
+        if horizon_steps < 0:
+            raise ValueError(f"horizon_steps must be >= 0, got {horizon_steps}")
+        if not (0.0 < ema_alpha <= 1.0):
+            raise ValueError(f"ema_alpha must be in (0, 1], got {ema_alpha}")
+        if trend_beta < 0.0:
+            raise ValueError(f"trend_beta must be >= 0, got {trend_beta}")
+        if stale_lag < 0:
+            raise ValueError(f"stale_lag must be >= 0, got {stale_lag}")
+        if noise_std_frac < 0.0:
+            raise ValueError(f"noise_std_frac must be >= 0, got {noise_std_frac}")
         self.horizon_steps = horizon_steps
         self.ema_alpha = ema_alpha
         self.trend_beta = trend_beta
@@ -147,9 +162,12 @@ class LightweightDigitalTwin:
             pred_q = max(live_q, 0.70 * live_q + 0.30 * trend_q)
 
         # Risk rises with utilization saturation and recent outage history
-        free_ratio = obs_free / max(1, state.spec.gpu_capacity)
-        congestion_risk = max(0.0, 1.0 - free_ratio)
-        risk = min(1.0, 0.7 * congestion_risk + 0.3 * h.outage_ema)
+        if not state.available:
+            risk = 1.0
+        else:
+            free_ratio = obs_free / max(1, state.spec.gpu_capacity)
+            congestion_risk = max(0.0, 1.0 - free_ratio)
+            risk = min(1.0, 0.7 * congestion_risk + 0.3 * h.outage_ema)
 
         return {
             "carbon_intensity": pred_ci,

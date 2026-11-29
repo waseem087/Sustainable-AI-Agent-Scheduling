@@ -351,14 +351,14 @@ A5\_water\_only & 294.91 $\pm$ 3.27 & 49.53 $\pm$ 0.47 & 9.75 $\pm$ 0.63 & 82.84
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{fig2_ecotrust_pareto.pdf}
-\caption{EcoTrust-DT sustainability performance: (a) policy-safe carbon--water trade-off across A2--A5, and (b) carbon per 1,000 requests under Normal and Stress scenarios.}
+\caption{EcoTrust-DT sustainability performance: (a) policy-safe carbon--water frontier in the Volatile--Congested regime (A2--A5w), and (b) carbon per 1,000 requests across Normal, Stress, and Volatile--Congested regimes.}
 \label{fig:pareto}
 \end{figure}
 
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{fig3_policy_and_overhead.pdf}
-\caption{Governance and runtime overhead: (a) hard policy enforcement reduces violations to zero across A2--A5, and (b) mean per-request scheduling time remains under 0.15~ms.}
+\caption{Governance and runtime overhead: (a) hard policy enforcement reduces violations to zero across A2--A5w in all three regimes, and (b) mean per-request scheduling time remains under 0.15~ms.}
 \label{fig:policy_overhead}
 \end{figure}
 
@@ -389,8 +389,8 @@ When GPU pools tighten to 23 slots under interpolated sub-hourly ramps and 60-se
     \item \textbf{Twin Prediction Error and Ablations:} Continuous virtual-slot synchronization lowers queue prediction error by \textbf{98.16\%}, from $\mathrm{MAE}_{\mathrm{queue}} = 4.59 \pm 0.30$~s (\texttt{A2}) to $0.084 \pm 0.009$~s (\texttt{A3}, $p = 4.20 \times 10^{-6}$). Removing freshness (\texttt{A4\_stale\_dt}) causes queue wait to explode to $8.08 \pm 1.94$~s and $p_{99}$ latency to $218.70 \pm 47.32$~s. By comparison, \texttt{A4\_noisy\_dt} preserves low queue wait ($0.27$~s) because it still tracks virtual slots, yet 25\% forecast noise ($\mathrm{MAE}_{\mathrm{carbon}} = 0.0450$, $\mathrm{MAE}_{\mathrm{water}} = 0.0121$) degrades both carbon ($+7.03\%$, $220.43$ vs.\ $205.94$) and water ($+2.63\%$, $54.37$ vs.\ $52.97$) relative to \texttt{A3}. This isolates the two distinct mechanisms of EcoTrust-DT: virtual-state synchronization drives tail-latency and SLO protection, while accurate short-horizon forecasting drives environmental efficiency. Single-objective \texttt{A5\_carbon\_only} and \texttt{A5\_water\_only} suffer severe congestion collapse ($p_{99} = 129.10$--$154.87$~s, SLO $= 81.62\%$--$82.77\%$).
 \end{itemize}
 
-\subsection{Automated Invariant Verification}
-All four unit and invariant tests in \texttt{tests/test\_ecotrust\_dt.py} passed in $0.005$~s, confirming that (i) prohibited low-carbon sites are never selected regardless of objective weights, (ii) tampering with any field in an audit record is immediately detected by \texttt{verify\_chain()}, (iii) all seven arm configurations execute deterministically, and (iv) under a burst within a single telemetry poll window, \texttt{A3\_ecotrust\_dt}'s virtual replica spreads load across eligible sites to protect SLOs where polled \texttt{A2\_current\_policy} saturates one site.
+\subsection{Automated Invariant and Reproducibility Verification}
+All nine unit, invariant, and edge-case tests in \texttt{tests/test\_ecotrust\_dt.py} passed in $<0.02$~s, verifying: (i) prohibited low-carbon sites are never selected regardless of objective weights, (ii) tampering with any field in an audit record is detected by \texttt{verify\_chain()}, (iii) JSONL audit export/reload (\texttt{to\_jsonl}/\texttt{from\_jsonl}) and caller-list mutation immunity preserve chain integrity, (iv) all seven arm configurations execute deterministically, (v) under a burst within a single telemetry poll window, \texttt{A3\_ecotrust\_dt}'s virtual replica spreads load across eligible sites to protect SLOs where polled \texttt{A2\_current\_policy} saturates one site, (vi) full-cluster outages and empty site pools fail closed with zero policy violations, (vii) unnormalized positive weight vectors auto-normalize to identical placement decisions, (viii) unavailable sites report unit risk ($1.0$), and (ix) invalid hardware, request, or twin parameters raise explicit \texttt{ValueError} exceptions. In addition, \texttt{experiments/validate\_results.py} automatically verifies all 21 baseline runs, all 105 EcoTrust-DT runs, paired $t$-test tables, and figure artifacts.
 
 %======================================================================
 \section{Limitations and Threats to Validity}

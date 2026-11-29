@@ -1,0 +1,87 @@
+"""Automated reproducibility and invariant validator for all baseline and EcoTrust-DT artifacts."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pandas as pd
+from scipy import stats
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def main() -> None:
+    env_path = ROOT / "results" / "baseline" / "environment.json"
+    b_path = ROOT / "results" / "baseline" / "baseline_summary.csv"
+    e_path = ROOT / "results" / "ecotrust_dt" / "runs.csv"
+    s_path = ROOT / "results" / "ecotrust_dt" / "summary_by_arm.csv"
+    fig_dir = ROOT / "results" / "figures"
+
+    for p in (env_path, b_path, e_path, s_path):
+        if not p.exists():
+            sys.exit(f"MISSING artifact: {p}")
+
+    env = json.loads(env_path.read_text(encoding="utf-8"))
+    bdf = pd.read_csv(b_path)
+    edf = pd.read_csv(e_path)
+
+    assert len(bdf) == 21, f"Expected 21 baseline rows, got {len(bdf)}"
+    assert len(edf) == 105, f"Expected 105 EcoTrust-DT rows, got {len(edf)}"
+    assert set(edf["scenario"]) == {"normal", "stress", "volatile_congested"}
+
+    # Hard policy invariant: A2-A5 must have 0 violations across all 90 runs
+    pol_runs = edf[edf["arm"] != "A1_round_robin"]
+    assert (pol_runs["policy_violations"] == 0).all(), "Policy violation invariant breached!"
+    assert (edf["audit_verified"] == True).all(), "Audit chain verification failed!"  # noqa: E712
+
+    # Save paired two-tailed t-tests (A3 vs A2) for volatile_congested
+    vc = edf[edf["scenario"] == "volatile_congested"]
+    a2 = vc[vc["arm"] == "A2_current_policy"].sort_values("seed")
+    a3 = vc[vc["arm"] == "A3_ecotrust_dt"].sort_values("seed")
+    stat_rows = []
+    for col in [
+        "carbon_per_1k",
+        "water_per_1k",
+        "mean_queue_wait_s",
+        "p95_latency_s",
+        "p99_latency_s",
+        "slo_attainment_pct",
+        "mae_queue_s",
+    ]:
+        t_stat, p_val = stats.ttest_rel(a3[col], a2[col])
+        pct = (a3[col].mean() - a2[col].mean()) / a2[col].mean() * 100.0
+        stat_rows.append(
+            {
+                "metric": col,
+                "a2_mean": round(float(a2[col].mean()), 4),
+                "a3_mean": round(float(a3[col].mean()), 4),
+                "rel_change_pct": round(float(pct), 2),
+                "t_stat": round(float(t_stat), 4),
+                "p_value": float(f"{p_val:.4e}"),
+            }
+        )
+    ttest_path = ROOT / "results" / "ecotrust_dt" / "paired_ttests_volatile_congested.csv"
+    pd.DataFrame(stat_rows).to_csv(ttest_path, index=False)
+
+    # Verify all 4 figures exist in both PDF and PNG
+    for stem in (
+        "fig1_waterwise_baseline",
+        "fig2_ecotrust_pareto",
+        "fig3_policy_and_overhead",
+        "fig4_volatile_congested",
+    ):
+        for ext in (".pdf", ".png"):
+            fp = fig_dir / f"{stem}{ext}"
+            assert fp.exists() and fp.stat().st_size > 1000, f"Missing or empty figure: {fp}"
+
+    print(f"Environment verified: {env['cpu']} | Python {env['python']}")
+    print(f"Baseline verified: {len(bdf)} runs")
+    print(f"EcoTrust-DT verified: {len(edf)} runs (0 policy violations in A2-A5, 100% audit verified)")
+    print(f"Saved paired t-tests to {ttest_path}")
+    print("All 4 figures (PDF + PNG) verified.")
+
+
+if __name__ == "__main__":
+    main()

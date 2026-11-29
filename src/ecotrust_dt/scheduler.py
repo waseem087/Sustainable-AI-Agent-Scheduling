@@ -22,6 +22,17 @@ ArmName = Literal[
 ]
 
 
+VALID_ARMS = (
+    "A1_round_robin",
+    "A2_current_policy",
+    "A3_ecotrust_dt",
+    "A4_stale_dt",
+    "A4_noisy_dt",
+    "A5_carbon_only",
+    "A5_water_only",
+)
+
+
 @dataclass
 class SchedulerConfig:
     arm: ArmName = "A3_ecotrust_dt"
@@ -31,6 +42,10 @@ class SchedulerConfig:
     seed: int = 40
     enable_audit: bool = True
     polled_telemetry_mode: bool = False
+
+    def __post_init__(self) -> None:
+        if self.arm not in VALID_ARMS:
+            raise ValueError(f"Unknown arm {self.arm!r}; expected one of {VALID_ARMS}")
 
 
 class EcoTrustScheduler:
@@ -157,7 +172,8 @@ class EcoTrustScheduler:
         elif arm == "A5_water_only":
             alpha, beta, gamma, delta, eps, zeta = (0.0, 1.0, 0.0, 0.0, 0.0, 0.0)
         else:
-            alpha, beta, gamma, delta, eps, zeta = req.weights
+            w_sum = sum(req.weights)
+            alpha, beta, gamma, delta, eps, zeta = tuple(w / w_sum for w in req.weights)  # type: ignore[assignment]
 
         scores = {
             sid: (

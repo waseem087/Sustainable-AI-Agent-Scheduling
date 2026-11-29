@@ -14,13 +14,19 @@ For environment installation instructions, see [SETUP.md](SETUP.md).
 
 ## Step-by-Step Procedure to Reproduce All Results
 
-### 1. Run Unit & Invariant Tests (~0.01 s)
-Verifies hard policy enforcement (`0` violations by construction), SHA-256 audit-chain tamper detection, and all 7 scheduler arms:
+### 1. Run Unit, Invariant, & Edge-Case Tests (~0.02 s)
+Verifies hard policy enforcement (`0` violations by construction), SHA-256 audit-chain tamper detection, JSONL audit persistence, full-outage fail-closed handling, weight auto-normalization, parameter validation, and all 7 scheduler arms (`9` tests):
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-### 2. Reproduce All 105 Paired EcoTrust-DT Runs (~2–3 min)
+### 2. Validate All Saved Artifacts & Paired $t$-Tests (~1 s)
+Cross-checks all 21 baseline runs, all 105 EcoTrust-DT runs (`0` policy violations, `100%` audit verification), exports `results/ecotrust_dt/paired_ttests_volatile_congested.csv`, and verifies all 4 PDF/PNG figures:
+```bash
+python experiments/validate_results.py
+```
+
+### 3. Reproduce All 105 Paired EcoTrust-DT Runs (~2–3 min)
 Runs arms `A1`–`A5` across 5 seeds (`40–44`) in `normal` (12,558 requests), `stress` (15,430 requests), and `volatile_congested` (15,430 requests, 23 GPU slots, interpolated real hourly ramps, 60 s remote telemetry polling):
 ```bash
 python experiments/run_ecotrust_experiments.py
@@ -28,14 +34,15 @@ python experiments/run_ecotrust_experiments.py
 Outputs:
 - `results/ecotrust_dt/runs.csv` (all 105 individual runs)
 - `results/ecotrust_dt/summary_by_arm.csv` (5-seed `mean` and `std` per arm/scenario)
+- `results/ecotrust_dt/paired_ttests_volatile_congested.csv` (paired two-tailed $t$-tests)
 
-### 3. Regenerate All 4 Paper Figures (~3 s)
+### 4. Regenerate All 4 Paper Figures (~3 s)
 Generates `fig1_waterwise_baseline.pdf/.png`, `fig2_ecotrust_pareto.pdf/.png`, `fig3_policy_and_overhead.pdf/.png`, and `fig4_volatile_congested.pdf/.png`:
 ```bash
 python experiments/generate_figures.py
 ```
 
-### 4. Reproduce the Official `PPoPP25_WaterWise` Baseline
+### 5. Reproduce the Official `PPoPP25_WaterWise` Baseline
 - **Quick Live Demo (~60 s, 1-day Borg `base` + `waterwise`, `seed=40`, `threshold=0.5`):**
   ```bash
   cd baseline/waterwise

@@ -26,6 +26,20 @@ class SiteSpec:
     base_price_per_kwh: float
     base_latency_s: Dict[str, float]  # src_region -> network RTT in seconds
 
+    def __post_init__(self) -> None:
+        if not self.site_id or not self.region:
+            raise ValueError("site_id and region must be non-empty strings")
+        if self.site_type not in ("cloud", "edge"):
+            raise ValueError(f"site_type must be 'cloud' or 'edge', got {self.site_type!r}")
+        if self.gpu_capacity < 1:
+            raise ValueError(f"gpu_capacity must be >= 1, got {self.gpu_capacity}")
+        if self.gpu_memory_gb <= 0.0:
+            raise ValueError(f"gpu_memory_gb must be > 0, got {self.gpu_memory_gb}")
+        if self.pue < 1.0:
+            raise ValueError(f"pue must be >= 1.0, got {self.pue}")
+        if self.base_price_per_kwh < 0.0:
+            raise ValueError(f"base_price_per_kwh must be >= 0, got {self.base_price_per_kwh}")
+
 
 @dataclass
 class SiteState:
@@ -38,18 +52,30 @@ class SiteState:
     slot_free_at_s: List[float] = field(default_factory=list)
 
     def __post_init__(self) -> None:
+        if self.carbon_intensity < 0.0 or self.water_intensity < 0.0:
+            raise ValueError("carbon_intensity and water_intensity must be >= 0")
+        if self.price_multiplier < 0.0:
+            raise ValueError("price_multiplier must be >= 0")
         if not self.slot_free_at_s:
             self.slot_free_at_s = [0.0] * self.spec.gpu_capacity
+        elif len(self.slot_free_at_s) != self.spec.gpu_capacity:
+            raise ValueError("slot_free_at_s length must match spec.gpu_capacity")
 
     def free_slots(self, now_s: float) -> int:
         return sum(1 for t in self.slot_free_at_s if t <= now_s)
 
     def estimated_queue_wait_s(self, now_s: float) -> float:
+        if not self.slot_free_at_s:
+            return float("inf")
         earliest = min(self.slot_free_at_s)
         return max(0.0, earliest - now_s)
 
     def reserve_slot(self, now_s: float, duration_s: float) -> float:
         """Assign job to the earliest-available GPU slot and return queue wait (s)."""
+        if duration_s < 0.0:
+            raise ValueError(f"duration_s must be >= 0, got {duration_s}")
+        if not self.slot_free_at_s:
+            raise RuntimeError("Cannot reserve slot on a site with zero GPU slots")
         idx = min(range(len(self.slot_free_at_s)), key=lambda i: self.slot_free_at_s[i])
         start_s = max(now_s, self.slot_free_at_s[idx])
         wait_s = start_s - now_s
@@ -72,6 +98,20 @@ class AIRequest:
     allowed_regions: Tuple[str, ...]
     requires_attestation: bool
     weights: Tuple[float, float, float, float, float, float]  # alpha, beta, gamma, delta, epsilon, zeta
+
+    def __post_init__(self) -> None:
+        if not self.request_id:
+            raise ValueError("request_id must be non-empty")
+        if self.gpu_memory_gb < 0.0:
+            raise ValueError("gpu_memory_gb must be >= 0")
+        if self.energy_kwh < 0.0:
+            raise ValueError("energy_kwh must be >= 0")
+        if self.service_time_s < 0.0:
+            raise ValueError("service_time_s must be >= 0")
+        if self.slo_seconds <= 0.0:
+            raise ValueError("slo_seconds must be > 0")
+        if len(self.weights) != 6 or any(w < 0.0 for w in self.weights) or sum(self.weights) <= 0.0:
+            raise ValueError("weights must be a 6-tuple of non-negative values with positive sum")
 
 
 @dataclass

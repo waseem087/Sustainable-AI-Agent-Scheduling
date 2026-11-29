@@ -30,12 +30,17 @@ pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-## 3. Verify Installation
-Run the automated unit and invariant tests:
+## 3. Verify Installation & Saved Artifacts
+Run the automated unit, invariant, and edge-case tests (`9` tests):
 ```bash
 python -m unittest discover -s tests -v
 ```
-You should see `Ran 4 tests ... OK`.
+You should see `Ran 9 tests ... OK`.
+
+Then run the end-to-end artifact and statistical validator:
+```bash
+python experiments/validate_results.py
+```
 
 ## 4. Compile the IEEE Manuscript (`main.tex`)
 - **Overleaf (Recommended):** Upload `main.tex` and the four figure PDFs from `results/figures/` (`fig1_waterwise_baseline.pdf`, `fig2_ecotrust_pareto.pdf`, `fig3_policy_and_overhead.pdf`, `fig4_volatile_congested.pdf`), then compile with **Normal** mode (not Fast/Draft).
