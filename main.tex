@@ -69,9 +69,9 @@ Section~\ref{sec:related} surveys prior work, and Section~\ref{sec:baseline} rep
 \label{sec:related}
 
 \subsection{Carbon- and Water-Aware Cloud Scheduling}
-Early green data-center work centered on VM consolidation, dynamic voltage and frequency scaling, and failure-aware server allocation inside single facilities~\cite{beloglazov2012energy,li2018holistic}. Consolidation cuts idle watt-hours, yet it ignores where and when electricity is generated. Subsequent studies exploited spatial and temporal grid differences across regions. Kiani and Ansari analyzed the fundamental energy trade-offs of geographical load balancing~\cite{kiani2017glb}, Grange et al.\ scheduled batch workloads around on-site renewable availability~\cite{grange2018green}, and Dou et al.\ co-optimized electricity bills and carbon emissions across distributed sites~\cite{dou2017carbon}. More recently, Lin et al.\ coordinated carbon-aware load balancing with renewable generation~\cite{lin2023carbon}, and \textit{CarbonScaler}~\cite{hanafy2023carbonscaler} scaled elastic cloud jobs in response to regional marginal carbon signals.
+Early green data-center work centered on VM consolidation, dynamic voltage and frequency scaling, and failure-aware server allocation inside single facilities~\cite{beloglazov2012energy,li2018holistic}. Consolidation cuts idle watt-hours, yet it ignores where and when electricity is generated. Subsequent studies exploited spatial and temporal grid differences across regions. Kiani and Ansari analyzed the fundamental energy trade-offs of geographical load balancing~\cite{kiani2017glb}, Grange et al.\ scheduled batch workloads around on-site renewable availability~\cite{grange2018green}, and Dou et al.\ co-optimized electricity bills and carbon emissions across distributed sites~\cite{dou2017carbon}. More recently, Lin et al.\ coordinated carbon-aware load balancing with renewable generation~\cite{lin2023carbon}, and Jayanetti et al.\ scheduled distributed cloud workflows around regional renewable availability~\cite{jayanetti2024renewable}.
 
-Freshwater accounting entered scheduler design as cooling-tower evaporation and thermoelectric generation water draw gained scrutiny. Islam et al.\ formulated water-constrained geographic load balancing~\cite{islam2015watch}, Gupta et al.\ coupled workload dispatch with exergy and cooling-loop efficiency~\cite{gupta2021exergy}, Chinnici et al.\ examined data-center sustainability indicators~\cite{chinnici2024sustainability}, and Latif et al.\ evaluated hybrid air and liquid cooling trade-offs for IT payloads~\cite{latif2025cooling}. Li et al.\ quantified the growing Scope~1 and Scope~2 water footprint of large AI models~\cite{li2025thirsty}. For generative AI inference, He et al.\ modeled cloud--edge LLM offloading via active inference~\cite{he2024llm}, Zhang et al.\ studied edge LLM serving over wireless links~\cite{zhang2025beyond}, Qu et al.\ surveyed mobile edge intelligence for LLMs~\cite{qu2025edge}, and Wang et al.\ scheduled latency-aware edge--cloud LLM execution~\cite{wang2026mixsplit}. \textit{WaterWise}~\cite{jiang2025waterwise} showed that pure carbon optimization and pure water optimization pull jobs toward different regions when clean grids sit in warm or water-stressed basins. General multi-objective cloud schedulers have also explored evolutionary algorithms, neural predictors, and adaptive hierarchical tuning~\cite{tcc2023emo,tcc2017ga,fgcs2019nn,malti2022multi,han2019tuning}. None of these systems combine carbon--water co-optimization with hard residency/TEE policy gates and cryptographic decision auditing.
+Freshwater accounting entered scheduler design as cooling-tower evaporation and thermoelectric generation water draw gained scrutiny. Islam et al.\ formulated water-constrained geographic load balancing~\cite{islam2015watch}, Gupta et al.\ coupled workload dispatch with exergy and cooling-loop efficiency~\cite{gupta2021exergy}, Hogade et al.\ co-managed geo-distributed data-center energy and network costs~\cite{hogade2022workload}, and Latif et al.\ evaluated hybrid air and liquid cooling trade-offs for IT payloads~\cite{latif2025cooling}. Li et al.\ quantified the growing Scope~1 and Scope~2 water footprint of large AI models~\cite{li2025thirsty}. For generative AI inference, He et al.\ modeled cloud--edge LLM offloading via active inference~\cite{he2024llm}, Zhang et al.\ studied edge LLM serving over wireless links~\cite{zhang2025beyond}, Qu et al.\ surveyed mobile edge intelligence for LLMs~\cite{qu2025edge}, and Wang et al.\ scheduled latency-aware edge--cloud LLM execution~\cite{wang2026mixsplit}. \textit{WaterWise}~\cite{jiang2025waterwise} showed that pure carbon optimization and pure water optimization pull jobs toward different regions when clean grids sit in warm or water-stressed basins. General multi-objective cloud schedulers have also explored evolutionary algorithms, neural predictors, and adaptive hierarchical tuning~\cite{tcc2023emo,tcc2017ga,fgcs2019nn,malti2022multi,han2019tuning}. None of these systems combine carbon--water co-optimization with hard residency/TEE policy gates and cryptographic decision auditing.
 
 \subsection{Digital Twins for Edge--Cloud Orchestration}
 A Digital Twin pairs a physical system with a live virtual state model for monitoring, forecasting, and what-if testing~\cite{tao2019dt,fuller2020dt}. In edge--cloud networks, Liu et al.\ used twin state for cooperative task offloading~\cite{liu2022dt}, Vaezi et al.\ placed twins under strict data-age targets~\cite{vaezi2023dt}, Jeremiah et al.\ coordinated edge resource allocation through a twin layer~\cite{jeremiah2024dt}, and Li et al.\ formed twin-driven industrial edge coalitions~\cite{li2024dtedge}. Xu et al.\ integrated twins with secure vehicular caching~\cite{xu2025dt}, Luo et al.\ analyzed non-real-time digital twins under periodic state updates~\cite{luo2026nonrt}, and \textit{Ace-Sniper}~\cite{liu2023acesniper} modeled heterogeneous DNN inference latency across cloud--edge tiers. Even so, many schedulers invoke a digital twin without stating a forecast horizon, tracking online MAE, or testing stale and noisy predictors. EcoTrust-DT evaluates all three explicitly under matched policy constraints.
@@ -91,12 +91,12 @@ Hardware TEEs protect code and sensitive data in use on multi-tenant clouds~\cit
 \textbf{System / Study} & \textbf{C+W} & \textbf{Hard Policy} & \textbf{DT + MAE} & \textbf{Audit} & \textbf{Ablated} \\
 \midrule
 Islam et al.~\cite{islam2015watch} & W only & No & No & No & Partial \\
-CarbonScaler~\cite{hanafy2023carbonscaler} & C only & Deadline & No & No & Yes \\
+Jayanetti et al.~\cite{jayanetti2024renewable} & C only & Deadline & No & No & Yes \\
 Lin et al.~\cite{lin2023carbon} & C only & No & No & No & Partial \\
 WaterWise~\cite{jiang2025waterwise} & Yes & No & No & No & Yes \\
 He et al.~\cite{he2024llm} & No & SLO only & No & No & Yes \\
 Luo et al.~\cite{luo2026nonrt} & No & No & DT only & No & Yes \\
-\textbf{EcoTrust-DT (Ours)} & \textbf{Yes} & \textbf{Yes (0 viol.)} & \textbf{Yes} & \textbf{SHA-256} & \textbf{7 arms} \\
+\textbf{EcoTrust-DT (Ours)} & \textbf{Yes} & \textbf{Yes (0 viol.)} & \textbf{Yes} & \textbf{SHA-256} & \textbf{8 arms} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -426,7 +426,7 @@ We reproduced and audited the PPoPP~'25 WaterWise baseline across 23 runs and bu
 %======================================================================
 \begin{thebibliography}{99}
 
-\bibitem{li2025thirsty} P. Li, J. Yang, M. A. Islam, and S. Ren, ``Making AI less `thirsty': Uncovering and addressing the secret water footprint of AI models,'' \textit{Commun. ACM}, vol. 68, no. 7, pp. 54--61, 2025, doi: 10.1145/3724499.
+\bibitem{li2025thirsty} P. Li, J. Yang, M. A. Islam, and S. Ren, ``Making AI less `thirsty','' \textit{Commun. ACM}, vol. 68, no. 7, pp. 54--61, 2025, doi: 10.1145/3724499.
 
 \bibitem{qu2025edge} G. Qu, Q. Chen, W. Wei, Z. Lin, X. Chen, and K. Huang, ``Mobile edge intelligence for large language models: A contemporary survey,'' \textit{IEEE Commun. Surveys Tuts.}, vol. 27, no. 6, pp. 3820--3860, 2025, doi: 10.1109/COMST.2025.3527641.
 
@@ -434,9 +434,9 @@ We reproduced and audited the PPoPP~'25 WaterWise baseline across 23 runs and bu
 
 \bibitem{islam2015watch} M. A. Islam, S. Ren, G. Quan, M. Z. Shakir, and A. V. Vasilakos, ``Water-constrained geographic load balancing in data centers,'' \textit{IEEE Trans. Cloud Comput.}, vol. 5, no. 2, pp. 208--220, 2017, doi: 10.1109/TCC.2015.2453982.
 
-\bibitem{russinovich2021confidential} M. Russinovich, M. Costa, C. Fournet, and D. Chisnall, ``Toward confidential cloud computing,'' \textit{ACM Queue}, vol. 19, no. 1, pp. 49--76, 2021, doi: 10.1145/3454122.3456125.
+\bibitem{russinovich2021confidential} M. Russinovich et al., ``Toward confidential cloud computing: Extending hardware-enforced cryptographic protection to data while in use,'' \textit{ACM Queue}, vol. 19, no. 1, pp. 49--76, 2021, doi: 10.1145/3454122.3456125.
 
-\bibitem{fei2022sgx} S. Fei, Z. Yan, W. Ding, and H. Xie, ``Security vulnerabilities of SGX and countermeasures,'' \textit{ACM Comput. Surv.}, vol. 54, no. 6, pp. 1--36, 2022, doi: 10.1145/3456631.
+\bibitem{fei2022sgx} S. Fei, Z. Yan, W. Ding, and H. Xie, ``Security vulnerabilities of SGX and countermeasures: A survey,'' \textit{ACM Comput. Surv.}, vol. 54, no. 6, pp. 1--36, 2022, doi: 10.1145/3456631.
 
 \bibitem{fugkeaw2026logging} S. Fugkeaw, N. Jitkhajornwanich, P. Mongkolchukaie, N. Rouengsamai, and N. Pornpinyamad, ``Optimized post-quantum attribute-based logging for real-time and tamper-evident cloud forensics,'' \textit{IEEE Trans. Cloud Comput.}, vol. 14, no. 2, pp. 1098--1114, 2026, doi: 10.1109/TCC.2026.3681599.
 
@@ -444,19 +444,19 @@ We reproduced and audited the PPoPP~'25 WaterWise baseline across 23 runs and bu
 
 \bibitem{li2018holistic} X. Li, X. Jiang, P. Garraghan, and Z. Wu, ``Holistic energy and failure aware workload scheduling in cloud datacenters,'' \textit{Future Gener. Comput. Syst.}, vol. 78, pp. 887--900, 2018, doi: 10.1016/j.future.2017.07.044.
 
-\bibitem{kiani2017glb} A. K. Kiani and N. Ansari, ``On the fundamental energy trade-offs of geographical load balancing,'' \textit{IEEE Commun. Mag.}, vol. 55, no. 5, pp. 170--175, 2017, doi: 10.1109/MCOM.2017.1600787.
+\bibitem{kiani2017glb} A. Kiani and N. Ansari, ``On the fundamental energy trade-offs of geographical load balancing,'' \textit{IEEE Commun. Mag.}, vol. 55, no. 5, pp. 170--175, 2017, doi: 10.1109/MCOM.2017.1600787.
 
 \bibitem{grange2018green} L. Grange, G. Da Costa, and P. Stolf, ``Green IT scheduling for data center powered with renewable energy,'' \textit{Future Gener. Comput. Syst.}, vol. 86, pp. 99--120, 2018, doi: 10.1016/j.future.2018.03.049.
 
 \bibitem{dou2017carbon} H. Dou, Y. Qi, W. Wei, and H. Song, ``Carbon-aware electricity cost minimization for sustainable data centers,'' \textit{IEEE Trans. Sustain. Comput.}, vol. 2, no. 2, pp. 211--223, 2017, doi: 10.1109/TSUSC.2017.2711925.
 
-\bibitem{lin2023carbon} W. Lin, G. Chen, and H. Li, ``Carbon-aware load balance control of data centers with renewable generations,'' \textit{IEEE Trans. Cloud Comput.}, vol. 11, no. 2, pp. 1111--1121, 2023, doi: 10.1109/TCC.2022.3150391.
+\bibitem{lin2023carbon} W.-T. Lin, G. Chen, and H. Li, ``Carbon-aware load balance control of data centers with renewable generations,'' \textit{IEEE Trans. Cloud Comput.}, vol. 11, no. 2, pp. 1111--1121, 2023, doi: 10.1109/TCC.2022.3150391.
 
-\bibitem{hanafy2023carbonscaler} W. A. Hanafy, Q. Liang, N. Bashir, D. Irwin, and P. Shenoy, ``CarbonScaler: Leveraging cloud workload elasticity for optimizing carbon-efficiency,'' \textit{Proc. ACM Meas. Anal. Comput. Syst.}, vol. 7, no. 3, pp. 1--28, 2023, doi: 10.1145/3626788.
+\bibitem{jayanetti2024renewable} A. Jayanetti, S. Halgamuge, and R. Buyya, ``Multi-agent deep reinforcement learning framework for renewable energy-aware workflow scheduling on distributed cloud data centers,'' \textit{IEEE Trans. Parallel Distrib. Syst.}, vol. 35, no. 4, pp. 604--615, 2024, doi: 10.1109/TPDS.2024.3360448.
 
 \bibitem{gupta2021exergy} R. Gupta, S. Asgari, H. Moazamigoodarzi, D. G. Down, and I. K. Puri, ``Energy, exergy and computing efficiency based data center workload and cooling management,'' \textit{Appl. Energy}, vol. 299, Art. no. 117050, 2021, doi: 10.1016/j.apenergy.2021.117050.
 
-\bibitem{chinnici2024sustainability} A. Chinnici, E. Ahmadzada, and A.-L. Kor, ``Towards sustainability and energy efficiency using data analytics,'' \textit{Electronics}, vol. 13, no. 17, Art. no. 3542, 2024, doi: 10.3390/electronics13173542.
+\bibitem{hogade2022workload} N. Hogade, S. Pasricha, and H. J. Siegel, ``Energy and network aware workload management for geographically distributed data centers,'' \textit{IEEE Trans. Sustain. Comput.}, vol. 7, no. 2, pp. 400--413, 2022, doi: 10.1109/TSUSC.2021.3086087.
 
 \bibitem{latif2025cooling} I. Latif et al., ``Advancing sustainability in data centers: Evaluation of hybrid air/liquid cooling schemes for IT payload using sea water,'' \textit{IEEE Trans. Cloud Comput.}, vol. 13, no. 1, pp. 184--197, 2025, doi: 10.1109/TCC.2024.3521666.
 
@@ -466,11 +466,11 @@ We reproduced and audited the PPoPP~'25 WaterWise baseline across 23 runs and bu
 
 \bibitem{wang2026mixsplit} X. Wang, X. Zhong, W. Yang, F. Liu, and W. Zhang, ``Mix-or-Split: Latency-aware scheduling for edge--cloud LLM inference,'' \textit{IEEE Trans. Parallel Distrib. Syst.}, vol. 37, no. 11, pp. 2423--2439, 2026, doi: 10.1109/TPDS.2026.3729256.
 
-\bibitem{tcc2023emo} Z. Chen et al., ``Multi-objective cloud task scheduling optimization based on evolutionary multi-factor algorithm,'' \textit{IEEE Trans. Cloud Comput.}, vol. 11, no. 4, pp. 3685--3699, 2023, doi: 10.1109/TCC.2023.3315014.
+\bibitem{tcc2023emo} Z. Cui, T. Zhao, L. Wu, A. K. Qin, and J. Li, ``Multi-objective cloud task scheduling optimization based on evolutionary multi-factor algorithm,'' \textit{IEEE Trans. Cloud Comput.}, vol. 11, no. 4, pp. 3685--3699, 2023, doi: 10.1109/TCC.2023.3315014.
 
-\bibitem{tcc2017ga} X. Liu et al., ``A Johnson's-rule-based genetic algorithm for two-stage-task scheduling problem in data-centers of cloud computing,'' \textit{IEEE Trans. Cloud Comput.}, vol. 7, no. 3, pp. 597--610, 2019, doi: 10.1109/TCC.2017.2693187.
+\bibitem{tcc2017ga} Y. Xiong, S. Huang, M. Wu, J. She, and K. Jiang, ``A Johnson's-rule-based genetic algorithm for two-stage-task scheduling problem in data-centers of cloud computing,'' \textit{IEEE Trans. Cloud Comput.}, vol. 7, no. 3, pp. 597--610, 2019, doi: 10.1109/TCC.2017.2693187.
 
-\bibitem{fgcs2019nn} M. Adhikari and T. Amgoth, ``Neural network based multi-objective evolutionary algorithm for dynamic workflow scheduling in cloud computing,'' \textit{Future Gener. Comput. Syst.}, vol. 102, pp. 307--322, 2020, doi: 10.1016/j.future.2019.08.012.
+\bibitem{fgcs2019nn} G. Ismayilov and H. R. Topcuoglu, ``Neural network based multi-objective evolutionary algorithm for dynamic workflow scheduling in cloud computing,'' \textit{Future Gener. Comput. Syst.}, vol. 102, pp. 307--322, 2020, doi: 10.1016/j.future.2019.08.012.
 
 \bibitem{malti2022multi} A. N. Malti, M. Hakem, and B. Benmammar, ``Multi-objective task scheduling in cloud computing,'' \textit{Concurrency Comput.: Pract. Exper.}, vol. 34, no. 25, Art. no. e7252, 2022, doi: 10.1002/cpe.7252.
 
@@ -488,7 +488,7 @@ We reproduced and audited the PPoPP~'25 WaterWise baseline across 23 runs and bu
 
 \bibitem{li2024dtedge} X. Li et al., ``Cloud-edge-end collaborative intelligent service computation offloading: A digital twin driven edge coalition approach for industrial IoT,'' \textit{IEEE Trans. Netw. Service Manage.}, vol. 21, no. 6, pp. 6318--6330, 2024, doi: 10.1109/TNSM.2024.3441231.
 
-\bibitem{xu2025dt} C. Xu et al., ``Digital-twin-assisted intelligent secure task offloading and caching in blockchain-based vehicular edge computing networks,'' \textit{IEEE Internet Things J.}, vol. 12, no. 4, pp. 4128--4143, 2025, doi: 10.1109/JIOT.2024.3482870.
+\bibitem{xu2025dt} C. Xu, P. Zhang, X. Xia, L. Kong, P. Zeng, and H. Yu, ``Digital-twin-assisted intelligent secure task offloading and caching in blockchain-based vehicular edge computing networks,'' \textit{IEEE Internet Things J.}, vol. 12, no. 4, pp. 4128--4143, 2025, doi: 10.1109/JIOT.2024.3482870.
 
 \bibitem{luo2026nonrt} C. Luo et al., ``Non-real-time digital twin for energy-efficient task offloading in mobile edge computing,'' \textit{IEEE Trans. Netw. Sci. Eng.}, vol. 13, pp. 10308--10325, 2026, doi: 10.1109/TNSE.2026.3708318.
 
