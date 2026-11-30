@@ -1,0 +1,8 @@
+scenario,metric,a2_mean,a3_mean,rel_change_pct,t_stat,p_value
+alibaba_congested,carbon_per_1k,569.5875,589.9061,3.57,4.9705,0.007649
+alibaba_congested,water_per_1k,59.9913,60.2482,0.43,10.23,0.00051461
+alibaba_congested,mean_queue_wait_s,419.8144,360.5121,-14.13,-15.0658,0.00011312
+alibaba_congested,p95_latency_s,1833.3429,1697.5122,-7.41,-4.3912,0.011771
+alibaba_congested,p99_latency_s,2267.0678,2167.2113,-4.4,-5.6797,0.0047429
+alibaba_congested,slo_attainment_pct,33.6756,52.2742,55.23,225.4639,2.3216e-09
+alibaba_congested,mae_queue_s,62.0723,3.0554,-95.08,-45.8837,1.3494e-06

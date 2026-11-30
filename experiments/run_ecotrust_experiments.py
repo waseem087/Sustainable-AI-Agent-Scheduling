@@ -32,7 +32,7 @@ from ecotrust_dt import (  # noqa: E402
 )
 
 OUT_DIR = ROOT / "results" / "ecotrust_dt"
-ScenarioName = Literal["normal", "stress", "volatile_congested"]
+ScenarioName = Literal["normal", "stress", "volatile_congested", "alibaba_congested"]
 
 CLOUD_REGIONS = ["zurich", "madrid", "oregon", "milan", "mumbai"]
 CLOUD_MAP = {
@@ -47,6 +47,7 @@ CLOUD_MAP = {
 }
 ARMS = [
     "A1_round_robin",
+    "A1b_dt_no_policy",
     "A2_current_policy",
     "A3_ecotrust_dt",
     "A4_stale_dt",
@@ -103,9 +104,9 @@ def load_interpolated_env_series(steps: int = 1440) -> tuple[dict[str, list[floa
     return ci_interp, wi_interp
 
 
-def load_arrival_counts(steps: int = 1440) -> list[int]:
-    """Load real minute-level arrival counts from Borg trace (numerically sorted)."""
-    trace_dir = WW_DIR / "borg_trace"
+def load_arrival_counts(steps: int = 1440, trace_name: str = "borg") -> list[int]:
+    """Load real minute-level arrival counts from Borg or Alibaba trace (numerically sorted)."""
+    trace_dir = WW_DIR / f"{trace_name}_trace"
     files = sorted(
         [f for f in trace_dir.iterdir() if f.suffix == ".csv"],
         key=lambda p: int("".join(ch for ch in p.stem if ch.isdigit()) or 0),
@@ -156,8 +157,8 @@ def build_federated_sites(
         "us": {"eu": 0.115, "us": 0.025, "apac": 0.175},
         "apac": {"eu": 0.160, "us": 0.175, "apac": 0.025},
     }
-    congested = scenario == "volatile_congested"
-    stress_events = scenario in ("stress", "volatile_congested")
+    congested = scenario in ("volatile_congested", "alibaba_congested")
+    stress_events = scenario in ("stress", "volatile_congested", "alibaba_congested")
     caps = (
         {
             "zurich-cloud": 4,
@@ -214,7 +215,7 @@ def update_site_telemetry(
     step: int,
     scenario: ScenarioName,
 ) -> None:
-    stress_events = scenario in ("stress", "volatile_congested")
+    stress_events = scenario in ("stress", "volatile_congested", "alibaba_congested")
     for sid, st in sites.items():
         c_val, w_val, avail, drought, p_mult = _site_env_at_step(
             sid, st.spec.region, ci, wi, step, stress_events
@@ -240,11 +241,12 @@ def generate_workload(arrivals_per_min: list[int], seed: int, scenario: Scenario
     src_regions = ["eu", "us", "apac"]
     src_weights = [0.45, 0.35, 0.20]
     has_bursts = scenario in ("stress", "volatile_congested")
-    heavy_service = scenario == "volatile_congested"
+    heavy_service = scenario in ("volatile_congested", "alibaba_congested")
+    scale = 0.36 if scenario == "alibaba_congested" else 0.75
 
     req_idx = 0
     for step, raw_n in enumerate(arrivals_per_min):
-        n = max(1, int(round(raw_n * 0.75)))
+        n = max(1, int(round(raw_n * scale)))
         if has_bursts and ((300 <= step < 450) or (900 <= step < 1050)):
             n = int(round(n * 2.2))
         for k in range(n):
@@ -307,13 +309,13 @@ def run_arm(
     scenario: ScenarioName,
 ) -> dict[str, Any]:
     sites = build_federated_sites(ci, wi, 0, scenario=scenario)
-    polled = scenario == "volatile_congested"
+    polled = scenario in ("volatile_congested", "alibaba_congested")
     sched = EcoTrustScheduler(
         sites,
         SchedulerConfig(arm=arm, seed=seed, polled_telemetry_mode=polled),  # type: ignore[arg-type]
     )
 
-    stress_events = scenario in ("stress", "volatile_congested")
+    stress_events = scenario in ("stress", "volatile_congested", "alibaba_congested")
 
     def env_lookup(site_id: str, exec_mid_s: float) -> tuple[float, float]:
         step_exec = max(0, min(1439, int(exec_mid_s // 60.0)))
@@ -380,15 +382,21 @@ def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     ci_flat, wi_flat = load_real_env_series()
     ci_interp, wi_interp = load_interpolated_env_series(1440)
-    arrivals = load_arrival_counts(1440)
+    borg_arrivals = load_arrival_counts(1440, "borg")
+    alibaba_arrivals = load_arrival_counts(1440, "alibaba")
     seeds = [40, 41, 42, 43, 44]
 
-    scenarios: list[ScenarioName] = ["normal", "stress", "volatile_congested"]
+    scenarios: list[ScenarioName] = ["normal", "stress", "volatile_congested", "alibaba_congested"]
     all_rows: list[dict[str, Any]] = []
     for sc_name in scenarios:
-        ci_use, wi_use = (ci_interp, wi_interp) if sc_name == "volatile_congested" else (ci_flat, wi_flat)
+        ci_use, wi_use = (
+            (ci_interp, wi_interp)
+            if sc_name in ("volatile_congested", "alibaba_congested")
+            else (ci_flat, wi_flat)
+        )
+        arr_use = alibaba_arrivals if sc_name == "alibaba_congested" else borg_arrivals
         for seed in seeds:
-            reqs = generate_workload(arrivals, seed=seed, scenario=sc_name)
+            reqs = generate_workload(arr_use, seed=seed, scenario=sc_name)
             print(f"Scenario={sc_name} seed={seed} requests={len(reqs)}", flush=True)
             for arm in ARMS:
                 row = run_arm(arm, reqs, ci_use, wi_use, seed=seed, scenario=sc_name)

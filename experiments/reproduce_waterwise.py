@@ -154,11 +154,44 @@ def run_one(
     time_length: int = 1440,
     node_capacity: int = 35,
     numeric_sort: bool = False,
+    reuse_cached: bool = False,
 ) -> dict[str, Any]:
     """Execute one WaterWise run in a clean subprocess and parse its outputs."""
-    tag = f"{trace_name}_{optimizer}_th{threshold}_s{seed}_{'numsort' if numeric_sort else 'listdir'}"
+    cap_suffix = "" if node_capacity == 35 else f"_cap{node_capacity}"
+    tag = f"{trace_name}_{optimizer}_th{threshold}_s{seed}_{'numsort' if numeric_sort else 'listdir'}{cap_suffix}"
     run_dir = RAW_OUT_DIR / tag
     run_dir.mkdir(parents=True, exist_ok=True)
+
+    opt_dir = run_dir / optimizer
+    expected_json = opt_dir / ("carbon.json" if optimizer == "base" else f"carbon_{1 + threshold}.json")
+    if reuse_cached and expected_json.exists():
+        metrics = parse_waterwise_outputs(run_dir, optimizer, threshold)
+        prev_wall = 0.0
+        prev_csv = SUMMARY_DIR / "baseline_summary.csv"
+        if prev_csv.exists():
+            prev_df = pd.read_csv(prev_csv)
+            m = prev_df[
+                (prev_df["trace"] == trace_name)
+                & (prev_df["optimizer"] == optimizer)
+                & (prev_df["threshold"] == threshold)
+                & (prev_df["seed"] == seed)
+                & (prev_df["trace_order"] == ("numeric_sorted" if numeric_sort else "os_listdir"))
+            ]
+            if "node_capacity" in prev_df.columns:
+                m = m[m["node_capacity"] == node_capacity]
+            if not m.empty:
+                prev_wall = float(m.iloc[0]["wall_time_s"])
+        return {
+            "trace": trace_name,
+            "optimizer": optimizer,
+            "threshold": threshold,
+            "seed": seed,
+            "node_capacity": node_capacity,
+            "time_length_min": time_length,
+            "trace_order": "numeric_sorted" if numeric_sort else "os_listdir",
+            "wall_time_s": round(prev_wall, 3),
+            **metrics,
+        }
 
     if numeric_sort:
         # Inline wrapper that overrides only utils.read_selected_traces to sort app1..app10 numerically
@@ -212,6 +245,7 @@ def run_one(
         "optimizer": optimizer,
         "threshold": threshold,
         "seed": seed,
+        "node_capacity": node_capacity,
         "time_length_min": time_length,
         "trace_order": "numeric_sorted" if numeric_sort else "os_listdir",
         "wall_time_s": round(wall_s, 3),
@@ -220,6 +254,7 @@ def run_one(
 
 
 def main() -> None:
+    reuse_cached = "--reuse-cached" in sys.argv
     SUMMARY_DIR.mkdir(parents=True, exist_ok=True)
     RAW_OUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -227,38 +262,41 @@ def main() -> None:
     (SUMMARY_DIR / "environment.json").write_text(json.dumps(env, indent=2), encoding="utf-8")
     print("Environment:", json.dumps(env))
 
-    runs: list[tuple[str, str, float, int, bool]] = [
-        # 1. Diagnostic: os.listdir() vs numeric sort on Borg (1 day, seed=40, th=0.5)
-        ("base", "borg", 0.5, 40, False),
-        ("waterwise", "borg", 0.5, 40, False),
-        ("base", "borg", 0.5, 40, True),
-        ("waterwise", "borg", 0.5, 40, True),
-        # 2. Threshold sweep on Borg (seed=40, default listdir)
-        ("waterwise", "borg", 0.25, 40, False),
-        ("waterwise", "borg", 0.75, 40, False),
-        ("waterwise", "borg", 1.0, 40, False),
-        ("carbon_opt", "borg", 0.5, 40, False),
-        ("water_opt", "borg", 0.5, 40, False),
-        # 3. Multi-seed on Borg (seeds 41, 42)
-        ("base", "borg", 0.5, 41, False),
-        ("waterwise", "borg", 0.5, 41, False),
-        ("base", "borg", 0.5, 42, False),
-        ("waterwise", "borg", 0.5, 42, False),
-        # 4. Multi-seed on Alibaba trace (seeds 40, 41, 42)
-        ("base", "alibaba", 0.5, 40, False),
-        ("waterwise", "alibaba", 0.5, 40, False),
-        ("carbon_opt", "alibaba", 0.5, 40, False),
-        ("water_opt", "alibaba", 0.5, 40, False),
-        ("base", "alibaba", 0.5, 41, False),
-        ("waterwise", "alibaba", 0.5, 41, False),
-        ("base", "alibaba", 0.5, 42, False),
-        ("waterwise", "alibaba", 0.5, 42, False),
+    runs: list[tuple[str, str, float, int, bool, int]] = [
+        # 1. Diagnostic: os.listdir() vs numeric sort on Borg (1 day, seed=40, th=0.5, cap=35)
+        ("base", "borg", 0.5, 40, False, 35),
+        ("waterwise", "borg", 0.5, 40, False, 35),
+        ("base", "borg", 0.5, 40, True, 35),
+        ("waterwise", "borg", 0.5, 40, True, 35),
+        # 2. Threshold sweep on Borg (seed=40, default listdir, cap=35)
+        ("waterwise", "borg", 0.25, 40, False, 35),
+        ("waterwise", "borg", 0.75, 40, False, 35),
+        ("waterwise", "borg", 1.0, 40, False, 35),
+        ("carbon_opt", "borg", 0.5, 40, False, 35),
+        ("water_opt", "borg", 0.5, 40, False, 35),
+        # 3. Multi-seed on Borg (seeds 41, 42, cap=35)
+        ("base", "borg", 0.5, 41, False, 35),
+        ("waterwise", "borg", 0.5, 41, False, 35),
+        ("base", "borg", 0.5, 42, False, 35),
+        ("waterwise", "borg", 0.5, 42, False, 35),
+        # 4. Multi-seed on Alibaba trace under README setting (node_capacity=35)
+        ("base", "alibaba", 0.5, 40, False, 35),
+        ("waterwise", "alibaba", 0.5, 40, False, 35),
+        ("carbon_opt", "alibaba", 0.5, 40, False, 35),
+        ("water_opt", "alibaba", 0.5, 40, False, 35),
+        ("base", "alibaba", 0.5, 41, False, 35),
+        ("waterwise", "alibaba", 0.5, 41, False, 35),
+        ("base", "alibaba", 0.5, 42, False, 35),
+        ("waterwise", "alibaba", 0.5, 42, False, 35),
+        # 5. Diagnostic: Alibaba under run_alibaba_one_day.sh setting (node_capacity=260 vs README 35)
+        ("base", "alibaba", 0.5, 40, False, 260),
+        ("waterwise", "alibaba", 0.5, 40, False, 260),
     ]
 
     rows: list[dict[str, Any]] = []
-    for idx, (opt, trace, th, seed, nsort) in enumerate(runs, 1):
-        print(f"[{idx}/{len(runs)}] Running {trace} | {opt} | th={th} | seed={seed} | nsort={nsort} ...", flush=True)
-        row = run_one(opt, trace, th, seed, numeric_sort=nsort)
+    for idx, (opt, trace, th, seed, nsort, cap) in enumerate(runs, 1):
+        print(f"[{idx}/{len(runs)}] Running {trace} | {opt} | th={th} | seed={seed} | cap={cap} | nsort={nsort} ...", flush=True)
+        row = run_one(opt, trace, th, seed, node_capacity=cap, numeric_sort=nsort, reuse_cached=reuse_cached)
         rows.append(row)
         print(
             f"   -> jobs={row['completed_jobs']} carbon={row['total_carbon']:.2f} "

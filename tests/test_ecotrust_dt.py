@@ -185,6 +185,21 @@ class TestEcoTrustDT(unittest.TestCase):
         pr = twin.predict_site("zurich", sites["zurich"], 60.0)
         self.assertEqual(pr["risk"], 1.0)
 
+    def test_component_b_only_optimizes_sustainability_but_violates_policy(self) -> None:
+        sites = make_test_sites()
+        comp_b_only = EcoTrustScheduler(sites, SchedulerConfig(arm="A1b_dt_no_policy"))
+        comp_b_only.sync_telemetry(0.0)
+        dec_b = comp_b_only.schedule_request(make_req("r_priv", DataClass.RESTRICTED), 0.0)
+        # Oregon has lowest carbon (10) & water (0.5) so Component B alone selects it despite EU residency/TEE requirement
+        self.assertEqual(dec_b.selected_site, "oregon")
+        self.assertTrue(dec_b.policy_violation)
+
+        full_ab = EcoTrustScheduler(make_test_sites(), SchedulerConfig(arm="A3_ecotrust_dt"))
+        full_ab.sync_telemetry(0.0)
+        dec_ab = full_ab.schedule_request(make_req("r_priv", DataClass.RESTRICTED), 0.0)
+        self.assertEqual(dec_ab.selected_site, "zurich")
+        self.assertFalse(dec_ab.policy_violation)
+
     def test_invalid_inputs_raise_value_error(self) -> None:
         with self.assertRaises(ValueError):
             SiteSpec("bad", "eu", "cloud", 0, 80.0, True, 1.2, 0.1, {})

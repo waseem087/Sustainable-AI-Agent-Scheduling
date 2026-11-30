@@ -13,6 +13,7 @@ from .policy_filter import HardPolicyFilter
 
 ArmName = Literal[
     "A1_round_robin",
+    "A1b_dt_no_policy",
     "A2_current_policy",
     "A3_ecotrust_dt",
     "A4_stale_dt",
@@ -24,6 +25,7 @@ ArmName = Literal[
 
 VALID_ARMS = (
     "A1_round_robin",
+    "A1b_dt_no_policy",
     "A2_current_policy",
     "A3_ecotrust_dt",
     "A4_stale_dt",
@@ -60,7 +62,7 @@ class EcoTrustScheduler:
         self._polled_free_slots: Dict[str, int] = {}
 
         twin_mode: TwinMode = "current"
-        if config.arm == "A3_ecotrust_dt":
+        if config.arm in ("A1b_dt_no_policy", "A3_ecotrust_dt"):
             twin_mode = "lookahead"
         elif config.arm == "A4_stale_dt":
             twin_mode = "stale"
@@ -122,7 +124,8 @@ class EcoTrustScheduler:
                 rejected = {}
             return self._finalize_decision(req, chosen, feasible, rejected, {}, now_s, t0, env_lookup)
 
-        # All other arms (A2-A5) enforce HardPolicyFilter first
+        # All other arms predict via Digital Twin; A1b skips HardPolicyFilter (Component B only),
+        # whereas A2-A5 enforce HardPolicyFilter first (Component A).
         preds = {
             sid: self.twin.predict_site(
                 sid,
@@ -135,14 +138,18 @@ class EcoTrustScheduler:
         }
         pred_waits = {sid: preds[sid]["queue_wait_s"] for sid in self.sites}
 
-        feasible, rejected = HardPolicyFilter.filter_sites(
-            req, self.sites, now_s, predicted_waits_s=pred_waits, enforce_slo_filter=True
-        )
-        # If SLO filter leaves zero sites, relax only SLO (keep residency, security, drought, outage hard)
-        if not feasible:
+        if arm == "A1b_dt_no_policy":
+            feasible = [sid for sid, st in self.sites.items() if st.available]
+            rejected = {sid: ["site_outage"] for sid, st in self.sites.items() if not st.available}
+        else:
             feasible, rejected = HardPolicyFilter.filter_sites(
-                req, self.sites, now_s, predicted_waits_s=pred_waits, enforce_slo_filter=False
+                req, self.sites, now_s, predicted_waits_s=pred_waits, enforce_slo_filter=True
             )
+            # If SLO filter leaves zero sites, relax only SLO (keep residency, security, drought, outage hard)
+            if not feasible:
+                feasible, rejected = HardPolicyFilter.filter_sites(
+                    req, self.sites, now_s, predicted_waits_s=pred_waits, enforce_slo_filter=False
+                )
 
         if not feasible:
             return self._finalize_decision(req, None, feasible, rejected, preds, now_s, t0, env_lookup)
