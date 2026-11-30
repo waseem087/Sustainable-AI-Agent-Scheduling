@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+title: "EcoTrust-DT: Policy-Enforced Carbon- and Water-Aware Scheduling with Lightweight Digital-Twin Lookahead for AI-Agent Workloads"
+message: "If you use this software or experimental artifact, please cite it using the metadata below."
+type: software
+license: Apache-2.0
+repository-code: "https://github.com/waseem087/Sustainable-AI-Agent-Scheduling"
+authors:
+  - family-names: Akhtar
+    given-names: Muhammad Waseem
+    affiliation: "FAST-NUCES, Islamabad, Pakistan"
+    email: i221226@nu.edu.pk
+  - family-names: Hussain
+    given-names: Basharat
+    affiliation: "FAST-NUCES, Islamabad, Pakistan"
+    email: basharat.hussain@isb.nu.edu.pk
+  - family-names: Javed
+    given-names: Syed Umar
+    affiliation: "FAST-NUCES, Islamabad, Pakistan"
+    email: i210412@nu.edu.pk
+keywords:
+  - carbon-aware scheduling
+  - water-aware scheduling
+  - digital twin
+  - confidential computing
+  - cloud-edge computing
+  - reproducibility
