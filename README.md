@@ -12,7 +12,9 @@ For environment installation instructions, see [SETUP.md](SETUP.md).
 - `results/` — Machine-generated CSV/JSON summaries (`results/baseline/`, `results/ecotrust_dt/`) and figures (`results/figures/`).
 - `main.tex` — IEEE conference manuscript (`\documentclass[conference]{IEEEtran}`) built strictly from verified local results.
 
-## Step-by-Step Procedure to Reproduce All Results
+## Step-by-Step Procedure to Reproduce All Results (Windows, macOS, & Linux)
+
+> **Note:** Activate your virtual environment first (see [SETUP.md](SETUP.md)). On macOS/Linux without an active `venv`, use `python3` in place of `python`. All commands use POSIX forward slashes (`/`), which work across `zsh`/`bash` (macOS/Linux), PowerShell, and modern Windows `python`.
 
 ### 1. Run Unit, Invariant, & Edge-Case Tests (~0.02 s)
 Verifies hard policy enforcement (`0` violations by construction), SHA-256 audit-chain tamper detection, JSONL audit persistence, full-outage fail-closed handling, weight auto-normalization, parameter validation, and all 7 scheduler arms (`9` tests):

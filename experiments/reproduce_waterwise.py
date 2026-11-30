@@ -30,10 +30,11 @@ SUMMARY_DIR = ROOT / "results" / "baseline"
 
 
 def collect_environment() -> dict[str, Any]:
-    """Capture actual host hardware and Python environment metadata."""
+    """Capture actual host hardware and Python environment metadata (Windows, macOS, Linux)."""
     cpu_name = platform.processor() or "Unknown"
     ram_gb = None
-    if platform.system() == "Windows":
+    sys_name = platform.system()
+    if sys_name == "Windows":
         try:
             out = subprocess.check_output(
                 [
@@ -49,6 +50,30 @@ def collect_environment() -> dict[str, Any]:
             if len(out) >= 2:
                 cpu_name = out[0].strip()
                 ram_gb = float(out[1].strip())
+        except Exception:
+            pass
+    elif sys_name == "Darwin":
+        try:
+            cpu_name = subprocess.check_output(
+                ["sysctl", "-n", "machdep.cpu.brand_string"], text=True, timeout=5
+            ).strip() or cpu_name
+            mem_bytes = int(
+                subprocess.check_output(["sysctl", "-n", "hw.memsize"], text=True, timeout=5).strip()
+            )
+            ram_gb = round(mem_bytes / (1024**3), 2)
+        except Exception:
+            pass
+    elif sys_name == "Linux":
+        try:
+            for line in Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines():
+                if "model name" in line:
+                    cpu_name = line.split(":", 1)[1].strip()
+                    break
+            for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
+                if line.startswith("MemTotal:"):
+                    kb = int(line.split()[1])
+                    ram_gb = round(kb / (1024**2), 2)
+                    break
         except Exception:
             pass
     return {
