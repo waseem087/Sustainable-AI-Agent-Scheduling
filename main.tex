@@ -424,6 +424,10 @@ Four scope boundaries apply to our findings:
 We reproduced and audited the PPoPP~'25 WaterWise baseline across 23 runs and built EcoTrust-DT to schedule privacy-sensitive AI-agent workloads on federated cloud--edge GPUs. Our baseline audit quantified a 9.6\% directory-order shift, a CBC-versus-GLPK solver discrepancy, and an undocumented $35$-versus-$260$ node-capacity split on Alibaba traces. EcoTrust-DT pairs a fail-closed policy filter with a synchronized virtual Digital Twin, a normalized six-term \texttt{EcoScore}, and an append-only SHA-256 audit log. Across 160 paired runs spanning eight arms and both Borg and Alibaba traces, EcoTrust-DT eliminated all 4,866.6--6,256.8 baseline policy violations with 100\% audit verification in $\le 0.16$~ms per request. Under 23-GPU contention and 60-second polling, EcoTrust-DT reduced Borg queue wait by 92.26\%, $p_{99}$ latency by 42.57\%, and carbon by 10.00\% ($p < 2 \times 10^{-4}$), while lifting Alibaba SLO attainment by 18.60 percentage points ($p = 2.32 \times 10^{-9}$). Future work will integrate live sub-minute grid telemetry and hardware GPU enclave attestation.
 
 %======================================================================
+\section*{Acknowledgment}
+Generative AI tools (Google Gemini / Antigravity) were used to assist with Python module scaffolding, automated test and plotting scripts, and \LaTeX{} manuscript drafting and language editing across Sections~\ref{sec:intro}--\ref{sec:conclusion}. No experimental data or numerical results were AI-generated: all 23 WaterWise baseline runs and 160 EcoTrust-DT experiments were executed directly on the documented evaluation host, and the authors verified and take full responsibility for all code, measurements, citations, and scientific claims.
+
+%======================================================================
 \begin{thebibliography}{99}
 
 \bibitem{li2025thirsty} P. Li, J. Yang, M. A. Islam, and S. Ren, ``Making AI less `thirsty','' \textit{Commun. ACM}, vol. 68, no. 7, pp. 54--61, 2025, doi: 10.1145/3724499.
