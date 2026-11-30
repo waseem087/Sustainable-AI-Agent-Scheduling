@@ -84,7 +84,7 @@ def main() -> None:
             fp = fig_dir / f"{stem}{ext}"
             assert fp.exists() and fp.stat().st_size > 1000, f"Missing or empty figure: {fp}"
 
-    # Reconcile deterministic Table IV & V scientific readings in main.tex on ALL OSes;
+    # Reconcile deterministic Table V & VI scientific readings in main.tex on ALL OSes;
     # check host-specific hardware tokens when on the reference host.
     import re
     tex = (ROOT / "main.tex").read_text(encoding="utf-8")
@@ -112,7 +112,7 @@ def main() -> None:
                 f"{a.p95_latency_s.mean():.2f} $\\pm$ {a.p95_latency_s.std():.2f}",
                 f"{a.slo_attainment_pct.mean():.2f} $\\pm$ {a.slo_attainment_pct.std():.2f}",
             ):
-                assert expr in tex_norm, f"Table IV deterministic mismatch ({sc}, {arm}): {expr}"
+                assert expr in tex_norm, f"Table V deterministic mismatch ({sc}, {arm}): {expr}"
 
     for sc in ("volatile_congested", "alibaba_congested"):
         sub = edf[edf["scenario"] == sc]
@@ -127,13 +127,13 @@ def main() -> None:
                 f"{a.slo_attainment_pct.mean():.2f} $\\pm$ {a.slo_attainment_pct.std():.2f}",
                 f"{a.mae_queue_s.mean():.2f} $\\pm$ {a.mae_queue_s.std():.2f}",
             ):
-                assert expr in tex_norm, f"Table V deterministic mismatch ({sc}, {arm}): {expr}"
+                assert expr in tex_norm, f"Table VI deterministic mismatch ({sc}, {arm}): {expr}"
 
     print(f"Environment verified: {env['cpu']} | Python {env['python']}")
     print(f"Baseline verified: {len(bdf)} runs (Borg & Alibaba, cap=35 & cap=260)")
     print(f"EcoTrust-DT verified: {len(edf)} runs (0 policy violations in all 120 A2-A5 runs, 100% audit verified)")
     print(f"Saved paired t-tests to {ttest_borg.name} and {ttest_ali.name}")
-    print("All 4 figures (PDF + PNG) and all main.tex Table II-V readings verified (0 mismatches).")
+    print("All 4 figures (PDF + PNG) and all main.tex Table II-VI readings verified (0 mismatches).")
 
 
 if __name__ == "__main__":

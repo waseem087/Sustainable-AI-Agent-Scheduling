@@ -1,8 +1,6 @@
 \documentclass[conference]{IEEEtran}
 \IEEEoverridecommandlockouts
 
-\hyphenation{op-tical net-works semi-conduc-tor}
-
 \usepackage{amsmath,amssymb}
 \usepackage{algorithm}
 \usepackage{algorithmic}
@@ -16,26 +14,25 @@
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning}
 \usepackage{url}
-\usepackage{xcolor}
 
 \begin{document}
 
 \title{EcoTrust-DT: Policy-Enforced Carbon- and Water-Aware Scheduling with Lightweight Digital-Twin Lookahead for AI-Agent Workloads}
 
 \author{
-\IEEEauthorblockN{Muhammad Waseem Akhtar, Dr.\ Basharat Hussain\textsuperscript{*}, and Syed Umar Javed}
+\IEEEauthorblockN{Muhammad Waseem Akhtar, Basharat Hussain\textsuperscript{*}, and Syed Umar Javed}
 \IEEEauthorblockA{Department of Computer Science, FAST--NUCES, Islamabad 44000, Pakistan\\
 Email: i221226@nu.edu.pk, basharat.hussain@isb.nu.edu.pk, i210412@nu.edu.pk}
 \thanks{Muhammad Waseem Akhtar is pursuing his B.S. degree in Computer Science, FAST--NUCES, Islamabad 44000, Pakistan (email: i221226@nu.edu.pk).}
+\thanks{Basharat Hussain is an Assistant Professor with the Department of Computer Science, FAST--NUCES, Islamabad 44000, Pakistan.}
 \thanks{Syed Umar Javed is pursuing his B.S. degree in Computer Science, FAST--NUCES, Islamabad 44000, Pakistan (email: i210412@nu.edu.pk).}
-\thanks{Dr.\ Basharat Hussain is an Assistant Professor with the Department of Computer Science, FAST--NUCES, Islamabad 44000, Pakistan.}
 \thanks{\textsuperscript{*}Correspondence: basharat.hussain@isb.nu.edu.pk}
 }
 
 \maketitle
 
 \begin{abstract}
-Cloud--edge schedulers for enterprise AI agents face two competing pressures: cutting electricity-driven carbon and freshwater footprints, and obeying strict data-residency, hardware-attestation, and tail-latency rules. Most green schedulers treat environmental cost in isolation and omit hard compliance gates or tamper-evident decision logs. We present EcoTrust-DT, a multi-objective scheduler for federated cloud--edge clusters that enforces non-negotiable policy filters prior to scoring, pairs a synchronized virtual Digital Twin with a 5-minute trend predictor, and records pseudonymous decisions in an append-only SHA-256 hash chain. We start by reproducing 23 runs of the PPoPP~'25 WaterWise scheduler on an Intel Core i7-8665U workstation using Google Borg and Alibaba traces. Our code audit uncovers a 9.6\% footprint shift from unsorted directory loading, a CBC-versus-GLPK solver mismatch, and an undocumented Alibaba capacity discrepancy (\texttt{README} $35$ vs.\ script $260$ nodes). We then evaluate EcoTrust-DT over 160 paired runs across eight arms (including a $2 \times 2$ policy-and-twin ablation), five seeds, and four Borg and Alibaba regimes. EcoTrust-DT eliminates all 4,866.6--6,256.8 baseline policy violations with 100\% audit-chain verification in at most 0.16~ms per request. Under flat hourly inputs, lookahead matches current telemetry; under 23-GPU congestion and 60-second polling, EcoTrust-DT cuts Borg queue wait by 92.26\%, $p_{99}$ latency by 42.57\%, and carbon by 10.00\% ($p < 2 \times 10^{-4}$), and lifts Alibaba SLO attainment by 18.60 percentage points ($p = 2.32 \times 10^{-9}$). All source code, scripts, and logs are available at \url{https://github.com/waseem087/Sustainable-AI-Agent-Scheduling}.
+Cloud--edge schedulers for enterprise AI agents face two competing pressures: cutting electricity-driven carbon and freshwater footprints, and obeying strict data-residency, hardware-attestation, and tail-latency rules. Most green schedulers treat environmental cost in isolation and omit hard compliance gates or tamper-evident decision logs. We present EcoTrust-DT, a multi-objective scheduler for federated cloud--edge clusters that enforces non-negotiable policy filters prior to scoring, pairs a synchronized virtual Digital Twin with a 5-minute trend predictor, and records pseudonymous decisions in an append-only SHA-256 hash chain. We begin by reproducing 23 runs of the PPoPP~'25 WaterWise scheduler on a documented evaluation workstation using Google Borg and Alibaba traces. Our code audit uncovers a 9.6\% footprint shift from unsorted directory loading, a CBC-versus-GLPK solver mismatch, and an undocumented Alibaba node-capacity discrepancy (\texttt{README} 35 vs.\ script 260 nodes). We then evaluate EcoTrust-DT over 160 paired runs across eight arms (including a $2 \times 2$ policy-and-twin ablation), five seeds, and four Borg and Alibaba regimes. EcoTrust-DT eliminates all baseline policy violations with 100\% audit-chain verification in 0.13--0.16~ms per request. Under flat hourly inputs, lookahead matches current telemetry; under 23-GPU congestion and 60-second polling, EcoTrust-DT cuts Borg queue wait by 92.26\%, $p_{99}$ latency by 42.57\%, and carbon by 10.00\% ($p < 2 \times 10^{-4}$), and lifts Alibaba SLO attainment by 18.60 percentage points ($p = 2.32 \times 10^{-9}$). All source code, scripts, and logs are available at \url{https://github.com/waseem087/Sustainable-AI-Agent-Scheduling}.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -58,7 +55,7 @@ Our main contributions are as follows:
 \begin{enumerate}[leftmargin=*]
     \item \textbf{Code-Audited Baseline Reproduction:} Twenty-three controlled runs of the official WaterWise artifact on Google Borg and Alibaba traces quantify original-versus-reproduced savings, directory-order sensitivity, solver differences, and Alibaba node-capacity discrepancies on a documented evaluation host.
     \item \textbf{Fail-Closed Policy Filtering:} A pre-scoring eligibility gate $F(i,r)$ guarantees zero residency, attestation, outage, or drought violations across eight cloud and edge GPU sites.
-    \item \textbf{Tamper-Evident Decision Auditing:} An append-only SHA-256 hash chain logs pseudonymous request digests and placement outcomes in at most 0.16~ms per request, with offline JSONL verification.
+    \item \textbf{Tamper-Evident Decision Auditing:} An append-only SHA-256 hash chain logs pseudonymous request digests and placement outcomes in 0.13--0.16~ms per request, with offline JSONL verification.
     \item \textbf{Multi-Trace Factorial Ablations:} Across 160 paired runs (eight arms, five seeds, four Borg and Alibaba regimes), a $2 \times 2$ component ablation plus stale, noisy, and single-objective variants separate policy enforcement from Digital-Twin lookahead across both traces.
 \end{enumerate}
 
@@ -77,26 +74,26 @@ Freshwater accounting entered scheduler design as cooling-tower evaporation and 
 A Digital Twin pairs a physical system with a live virtual state model for monitoring, forecasting, and what-if testing~\cite{tao2019dt,fuller2020dt}. In edge--cloud networks, Liu et al.\ used twin state for cooperative task offloading~\cite{liu2022dt}, Vaezi et al.\ placed twins under strict data-age targets~\cite{vaezi2023dt}, Jeremiah et al.\ coordinated edge resource allocation through a twin layer~\cite{jeremiah2024dt}, and Li et al.\ formed twin-driven industrial edge coalitions~\cite{li2024dtedge}. Xu et al.\ integrated twins with secure vehicular caching~\cite{xu2025dt}, Luo et al.\ analyzed non-real-time digital twins under periodic state updates~\cite{luo2026nonrt}, and \textit{Ace-Sniper}~\cite{liu2023acesniper} modeled heterogeneous DNN inference latency across cloud--edge tiers. Even so, many schedulers invoke a digital twin without stating a forecast horizon, tracking online MAE, or testing stale and noisy predictors. EcoTrust-DT evaluates all three explicitly under matched policy constraints.
 
 \subsection{Confidential Computing, Auditability, and Cluster Traces}
-Hardware TEEs protect code and sensitive data in use on multi-tenant clouds~\cite{russinovich2021confidential,mic2022hpc}. Comprehensive analyses of hardware enclaves highlight uneven regional hardware availability, memory bounds, and strict attestation requirements that placement engines must honor~\cite{fei2022sgx}, alongside tamper-evident forensic logging for cloud accountability~\cite{fugkeaw2026logging}. On the evaluation side, \textit{CloudSim}~\cite{calheiros2011cloudsim} established extensible discrete-event cloud modeling, while production cluster analyses from Google Borg~\cite{burns2016borg}, Alibaba GPU datacenters~\cite{siavashi2025gpu}, and multi-tenant deep-learning clusters~\cite{ye2024gpusurvey} capture realistic bursty arrival dynamics. Table~\ref{tab:related_gap} contrasts EcoTrust-DT against representative prior frameworks.
+Hardware TEEs protect code and sensitive data in use on multi-tenant clouds~\cite{russinovich2021confidential,mic2022hpc}. Security analyses of hardware enclaves highlight uneven regional hardware availability, memory bounds, and strict attestation requirements that placement engines must honor~\cite{fei2022sgx}, alongside tamper-evident forensic logging for cloud accountability~\cite{fugkeaw2026logging}. On the evaluation side, \textit{CloudSim}~\cite{calheiros2011cloudsim} established extensible discrete-event cloud modeling, while production cluster analyses from Google Borg~\cite{burns2016borg}, Alibaba GPU datacenters~\cite{siavashi2025gpu}, and multi-tenant deep-learning clusters~\cite{ye2024gpusurvey} capture realistic bursty arrival dynamics. Table~\ref{tab:related_gap} contrasts EcoTrust-DT against representative prior frameworks.
 
 \begin{table}[!t]
 \caption{Comparison of Related Scheduling Frameworks and EcoTrust-DT}
 \label{tab:related_gap}
 \centering
 \scriptsize
-\setlength{\tabcolsep}{3.2pt}
+\setlength{\tabcolsep}{2.3pt}
 \renewcommand{\arraystretch}{1.15}
 \begin{tabular}{@{}lccccc@{}}
 \toprule
-\textbf{System / Study} & \textbf{C+W} & \textbf{Hard Policy} & \textbf{DT + MAE} & \textbf{Audit} & \textbf{Ablated} \\
+\textbf{System / Study} & \textbf{C+W} & \textbf{Policy} & \textbf{DT+MAE} & \textbf{Audit} & \textbf{Ablated} \\
 \midrule
 Islam et al.~\cite{islam2015watch} & W only & No & No & No & Partial \\
-Jayanetti et al.~\cite{jayanetti2024renewable} & C only & Deadline & No & No & Yes \\
+Jayanetti et al.~\cite{jayanetti2024renewable} & C only & No & No & No & Yes \\
 Lin et al.~\cite{lin2023carbon} & C only & No & No & No & Partial \\
 WaterWise~\cite{jiang2025waterwise} & Yes & No & No & No & Yes \\
 He et al.~\cite{he2024llm} & No & SLO only & No & No & Yes \\
 Luo et al.~\cite{luo2026nonrt} & No & No & DT only & No & Yes \\
-\textbf{EcoTrust-DT (Ours)} & \textbf{Yes} & \textbf{Yes (0 viol.)} & \textbf{Yes} & \textbf{SHA-256} & \textbf{8 arms} \\
+\textbf{EcoTrust-DT (Ours)} & \textbf{Yes} & \textbf{Hard (0)} & \textbf{Yes} & \textbf{SHA-256} & \textbf{8 arms} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -108,15 +105,16 @@ Luo et al.~\cite{luo2026nonrt} & No & No & DT only & No & Yes \\
 \subsection{WaterWise Model and Reproduction Protocol}
 WaterWise~\cite{jiang2025waterwise} dispatches parallel jobs across five regions (Zurich, Madrid, Oregon, Milan, and Mumbai) through a sliding-window mixed-integer linear program (MILP). For job $j$ placed at region $i$, energy $E_{i,j} = P_{i,j} \times T_{i,j}$ (scaled from AWS \texttt{m5.metal} profiles by dividing by $3{,}600{,}000$) yields operational carbon $\mathrm{CO_2e}_{i,j} = E_{i,j} \times \mathrm{CI}_i$ and stress-adjusted water consumption $W_{i,j} = E_{i,j}\,(\mathrm{WUE}_i + \mathrm{PUE}\cdot \mathrm{EWIF}_i)(1 + \mathrm{WSF}_i)$. Here $\mathrm{CI}_i$ denotes grid carbon intensity, $\mathrm{WUE}_i$ comes from a cubic polynomial in Fahrenheit wet-bulb temperature $t_w$ scaled by $s/(s-1)$ ($s=3$), $\mathrm{EWIF}_i$ is the electricity-water intensity factor, and $\mathrm{WSF}_i$ is the regional water-stress factor; per-second embodied carbon ($1{,}633{,}982 / (4 \times 365 \times 86{,}400)$) and embodied water are added linearly with runtime.
 
-Regional profiles in \texttt{data/region\_mix\_2023.json} explain why carbon and water pull in opposite directions. Zurich pairs low carbon ($86$~gCO$_2$e/kWh, 26.12\% nuclear, 24.61\% hydro) with low water stress ($\mathrm{WSF} = 0.065$, $9.0^\circ$C). Madrid has moderate carbon ($160$~gCO$_2$e/kWh, 23.52\% wind, 15.57\% solar) and elevated water stress ($\mathrm{WSF} = 0.4325$). Oregon combines $206$~gCO$_2$e/kWh and cool air ($5.88^\circ$C) with high water stress ($\mathrm{WSF} = 0.579$). Milan sits at $306$~gCO$_2$e/kWh (35.2\% gas, $\mathrm{WSF} = 0.2981$), and Mumbai carries heavy coal generation ($747$~gCO$_2$e/kWh, 84.26\% coal) alongside high heat and water stress ($\mathrm{WSF} = 0.6649$, $22.3^\circ$C).
+Regional profiles in \texttt{data/region\_mix\_2023.json} explain why carbon and water objectives conflict. Zurich combines low grid carbon (86~gCO$_2$e/kWh, nuclear and hydro) with low water stress ($\mathrm{WSF} = 0.065$, 9.0$^\circ$C), whereas Madrid (160~gCO$_2$e/kWh, $\mathrm{WSF} = 0.4325$) and Oregon (206~gCO$_2$e/kWh, $\mathrm{WSF} = 0.579$) pair cleaner power with elevated watershed stress. Milan sits in the middle (306~gCO$_2$e/kWh, $\mathrm{WSF} = 0.2981$), while coal-heavy Mumbai carries both the highest carbon intensity (747~gCO$_2$e/kWh) and highest heat and water stress ($\mathrm{WSF} = 0.6649$, 22.3$^\circ$C).
 
-We vendored the Apache-2.0 \texttt{PPoPP25\_WaterWise} artifact under \texttt{baseline/waterwise/}. Its dataset suite comprises ten per-application arrival CSVs ($14{,}399$ minute rows per file, $143{,}990$ records per trace) for Google Borg ($234{,}765$ ten-day jobs; $16{,}707$ on Day~1) and Alibaba Cloud ($1{,}967{,}979$ ten-day jobs; $41{,}170$ on Day~1), paired with $240$-hour Electricity Maps $\mathrm{CI}$ and $\mathrm{EWIF}$ series, Meteologix wet-bulb temperatures, and AWS \texttt{m5.metal} power profiles. We executed 23 one-day runs ($1,440$ steps, $\mathrm{PUE}=1.2$, window $10$, $\lambda_{\mathrm{ref}}=0.1$, $\lambda_c=\lambda_w=0.5$) on our Windows~11 evaluation host (Table~\ref{tab:host_env}) via \texttt{experiments/reproduce\_waterwise.py}.
+We vendored the Apache-2.0 \texttt{PPoPP25\_WaterWise} artifact under \texttt{baseline/waterwise/}. Its dataset suite comprises ten per-application arrival CSVs (14,399 minute rows per file, 143,990 records per trace) for Google Borg (234,765 ten-day jobs; 16,707 on Day~1) and Alibaba Cloud (1,967,979 ten-day jobs; 41,170 on Day~1), paired with 240-hour Electricity Maps $\mathrm{CI}$ and $\mathrm{EWIF}$ series, Meteologix wet-bulb temperatures, and AWS \texttt{m5.metal} energy profiles. We executed 23 one-day runs (1,440 steps, $\mathrm{PUE}=1.2$, window 10, $\lambda_{\mathrm{ref}}=0.1$, $\lambda_c=\lambda_w=0.5$) on our Windows~11 evaluation host (Table~\ref{tab:host_env}) via \texttt{experiments/reproduce\_waterwise.py}.
 
 \begin{table}[!t]
 \caption{Evaluation Host and Software Environment}
 \label{tab:host_env}
 \centering
 \scriptsize
+\setlength{\tabcolsep}{4.0pt}
 \renewcommand{\arraystretch}{1.15}
 \begin{tabular}{@{}ll@{}}
 \toprule
@@ -137,18 +135,18 @@ Our audit of \texttt{utils.py}, \texttt{main.py}, shell scripts, and \texttt{opt
 \begin{enumerate}[leftmargin=*]
     \item \textbf{Unsorted Trace Enumeration:} \texttt{read\_selected\_traces} loops over \texttt{os.listdir()} and maps fixed application names (\texttt{black}, \texttt{cache}, \texttt{canneal}, \texttt{dedup}, \texttt{graph}, \texttt{memory}, \texttt{serving}, \texttt{media}, \texttt{netdedup}, \texttt{swaptions}) by index. On NTFS and ext4, \texttt{app10\_instances.csv} sorts ahead of \texttt{app2\_instances.csv}, changing which arrival stream binds to each energy profile.
     \item \textbf{Solver Discrepancy:} The PPoPP~'25 text names GLPK, whereas the public Python scripts call PuLP's CBC backend (\texttt{PULP\_CBC\_CMD}). Different MILP presolve and tie-breaking rules can change assignments when regions score equally.
-    \item \textbf{Undocumented Alibaba Capacity Override:} \texttt{README.md} states $\mathrm{node\_capacity}=35$ per region ($175$ total nodes), whereas \texttt{run\_alibaba.sh} and \texttt{run\_alibaba\_one\_day.sh} pass \texttt{--node\_capacity=260} ($7.4\times$ higher) to absorb Alibaba's $2.46\times$ denser Day-1 arrival rate ($41{,}170$ vs.\ $16{,}707$ jobs).
+    \item \textbf{Undocumented Alibaba Capacity Override:} \texttt{README.md} states $\mathrm{node\_capacity}=35$ per region (175 total nodes), whereas \texttt{run\_alibaba.sh} and \texttt{run\_alibaba\_one\_day.sh} pass \texttt{--node\_capacity=260} ($7.4\times$ higher) to absorb Alibaba's $2.46\times$ denser Day-1 arrival rate (41,170 vs.\ 16,707 jobs).
     \item \textbf{Stepwise Hourly Series:} Each region's 240 hourly carbon and EWIF points are duplicated 60 times to fill minute steps; Mumbai's 79 wet-bulb values are duplicated 180 times (60 times elsewhere). Signals stay flat inside each hour.
     \item \textbf{Inconsistent Log Tuples:} \texttt{base.py} stores total completion time at tuple index~3, \texttt{waterwise.py} at index~4, and \texttt{carbon\_opt.py}/\texttt{water\_opt.py} store footprints at index~1 and latency at index~2. Analysis scripts must index each optimizer separately.
 \end{enumerate}
 
 \subsection{Reproduced vs.\ Original Baseline Results}
-Table~\ref{tab:ww_repro} and Fig.~\ref{fig:ww_baseline} summarize all 23 baseline runs and reconcile them against the original PPoPP~'25 figures (\texttt{evaluations/fig5.pdf} and \texttt{fig9.pdf}). At 50\% delay tolerance on Borg, the original 10-day paper reports $\approx 28.0\%$ carbon and $\approx 17.9\%$ water savings over \texttt{base}. Our 1-day \texttt{os.listdir()} runs (seeds $40$--$42$) achieve $29.80\%$ carbon ($42{,}933.93 \rightarrow 30{,}140.49$) and $20.40\%$ water savings ($1{,}059.42 \rightarrow 843.32$), within $+1.8$ to $+2.5$~percentage points of the 10-day curve due to Day-1 grid mix and CBC tie-breaking. Enforcing numeric \texttt{app1}--\texttt{app10} sorting shifts absolute Borg totals by 9.6\% ($47{,}285.44 \rightarrow 32{,}467.14$ carbon, $-31.34\%$; $1{,}140.10 \rightarrow 908.58$ water, $-20.31\%$). Raising the threshold from $0.25$ to $1.0$ cuts carbon ($33{,}113.09 \rightarrow 28{,}084.20$) and water ($894.28 \rightarrow 826.64$) as mean latency rises from $113.80$~s to $121.59$~s.
+Table~\ref{tab:ww_repro} and Fig.~\ref{fig:ww_baseline} summarize all 23 reproduced runs and compare them with the published PPoPP~'25 benchmarks (\texttt{evaluations/fig5.pdf} and \texttt{fig9.pdf}). At 50\% delay tolerance ($\theta = 0.5$) on Borg, the 10-day paper reports roughly 28.0\% carbon and 17.9\% water reductions over \texttt{base}. Our 1-day \texttt{os.listdir()} runs (seeds 40--42) yield 29.80\% carbon and 20.40\% water savings, within $+1.8$ to $+2.5$ percentage points of the 10-day trend owing to the Day-1 grid profile and CBC tie-breaking. Fixing trace ordering to numeric \texttt{app1}--\texttt{app10} sorting shifts raw Borg totals by 9.6\% ($-31.34\%$ carbon, $-20.31\%$ water), confirming sensitivity to directory order. Sweeping $\theta$ from 0.25 to 1.0 reduces both footprints monotonically in exchange for higher mean latency (Table~\ref{tab:ww_repro}).
 
-On Alibaba, the original 10-day figure (\texttt{fig9.pdf}, $\mathrm{cap}=260$) reports $\approx 16.9\%$ carbon and $\approx 14.6\%$ water savings at 50\% delay tolerance. Using the documented \texttt{README} setting ($\mathrm{cap}=35$), Day-1 overload limits completions to $15{,}134 \pm 17$ (\texttt{base}) and $14{,}855 \pm 38$ (\texttt{waterwise}), yielding only $10.75\%$ per-job carbon and $4.76\%$ per-job water savings, while \texttt{carbon\_opt} and \texttt{water\_opt} drop to $12{,}562$ and $12{,}569$ completions at $598.12$~s and $571.31$~s solver wall time. Switching to \texttt{run\_alibaba\_one\_day.sh}'s $\mathrm{cap}=260$ completes all $41{,}170$ Day-1 jobs in $77.62$~s and restores savings to $-21.66\%$ carbon ($110{,}379.46 \rightarrow 86{,}472.57$) and $-12.18\%$ water ($3{,}032.72 \rightarrow 2{,}663.46$), closely tracking the published trend ($+4.8$ and $-2.4$~pp vs.\ 10-day).
+On Alibaba, the original 10-day figure (\texttt{fig9.pdf}, $\mathrm{cap}=260$) reports roughly 16.9\% carbon and 14.6\% water savings at $\theta = 0.5$. Running with the documented \texttt{README} capacity ($\mathrm{cap}=35$) saturates queues: completions fall to 15,134 (\texttt{base}) and 14,855 (\texttt{waterwise}), trimming per-job savings to 10.74\% carbon and 4.76\% water, while single-objective \texttt{carbon\_opt} and \texttt{water\_opt} finish fewer than 12,570 jobs and spend 571--598~s inside CBC. Matching \texttt{run\_alibaba\_one\_day.sh} ($\mathrm{cap}=260$) clears all 41,170 Day-1 jobs in 77.62~s and restores savings to 21.66\% carbon and 12.18\% water, tracking the 10-day curve within $+4.8$ and $-2.4$ percentage points.
 
 \begin{table*}[!t]
-\caption{Reproduced WaterWise Baseline Results on the Evaluation Host (1,440 Steps, Seeds 40--42, Borg \& Alibaba)}
+\caption{Reproduced WaterWise Baseline Results on the Evaluation Host (1,440 Steps, Seeds 40--42; Stress-Adjusted Water)}
 \label{tab:ww_repro}
 \centering
 \scriptsize
@@ -156,21 +154,21 @@ On Alibaba, the original 10-day figure (\texttt{fig9.pdf}, $\mathrm{cap}=260$) r
 \renewcommand{\arraystretch}{1.15}
 \begin{tabular}{@{}llccccc@{}}
 \toprule
-\textbf{Trace / Setting} & \textbf{Optimizer (th)} & \textbf{Jobs} & \textbf{Carbon} & \textbf{Water} & \textbf{Lat.\ (s)} & \textbf{Wall (s)} \\
+\textbf{Trace / Setting} & \textbf{Optimizer ($\theta$)} & \textbf{Jobs} & \textbf{Carbon (gCO$_2$e)} & \textbf{Water (L)} & \textbf{Lat.\ (s)} & \textbf{Wall (s)} \\
 \midrule
 Borg (num.\ sort, cap=35) & Base & 16,707 & 47,285.44 & 1,140.10 & 119.97 & 3.33 \\
 Borg (num.\ sort, cap=35) & WaterWise (0.5) & 16,707 & 32,467.14 & 908.58 & 127.82 & 85.21 \\
 \midrule
 Borg (\texttt{listdir}, cap=35) & Base (3 seeds) & 16,707 & 42,933.93 & 1,059.42 & 110.13 & 3.00 \\
 Borg (\texttt{listdir}, cap=35) & WaterWise (0.25) & 16,707 & 33,113.09 & 894.28 & 113.80 & 81.95 \\
-Borg (\texttt{listdir}, cap=35) & WaterWise (0.5, 3s) & 16,707 & 30,140.49 & 843.32 & 118.74 & 82.71 \\
+Borg (\texttt{listdir}, cap=35) & WaterWise (0.5, 3 seeds) & 16,707 & 30,140.49 & 843.32 & 118.74 & 82.71 \\
 Borg (\texttt{listdir}, cap=35) & WaterWise (0.75) & 16,707 & 29,060.21 & 834.00 & 120.51 & 94.97 \\
 Borg (\texttt{listdir}, cap=35) & WaterWise (1.0) & 16,707 & 28,084.20 & 826.64 & 121.59 & 92.57 \\
 Borg (\texttt{listdir}, cap=35) & Carbon-Only (0.5) & 16,707 & 28,298.25 & 909.17 & 123.86 & 6.27 \\
 Borg (\texttt{listdir}, cap=35) & Water-Only (0.5) & 16,707 & 31,611.83 & 795.74 & 124.27 & 4.89 \\
 \midrule
 Alibaba (\texttt{listdir}, cap=35) & Base (3 seeds) & 15,134 & 40,790.66 & 1,120.99 & 4,558.16 & 35.93 \\
-Alibaba (\texttt{listdir}, cap=35) & WaterWise (0.5, 3s) & 14,855 & 35,736.54 & 1,047.96 & 4,590.75 & 137.60 \\
+Alibaba (\texttt{listdir}, cap=35) & WaterWise (0.5, 3 seeds) & 14,855 & 35,736.54 & 1,047.96 & 4,590.75 & 137.60 \\
 Alibaba (\texttt{listdir}, cap=35) & Carbon-Only (0.5) & 12,562 & 41,076.79 & 1,146.62 & 4,396.04 & 598.12 \\
 Alibaba (\texttt{listdir}, cap=35) & Water-Only (0.5) & 12,569 & 41,118.53 & 1,147.73 & 4,393.56 & 571.31 \\
 Alibaba (\texttt{listdir}, cap=260) & Base (script cap) & 41,170 & 110,379.46 & 3,032.72 & 146.82 & 9.39 \\
@@ -179,14 +177,14 @@ Alibaba (\texttt{listdir}, cap=260) & WaterWise (0.5, cap=260) & 41,170 & 86,472
 \end{tabular}
 \end{table*}
 
-\begin{figure}[!t]
+\begin{figure*}[!t]
 \centering
-\includegraphics[width=\columnwidth]{fig1_waterwise_baseline.pdf}
+\includegraphics[width=0.86\textwidth]{fig1_waterwise_baseline.pdf}
 \caption{Measured WaterWise reproduction: (a) Borg delay-tolerance sweep, and (b) carbon per completed job across Borg and Alibaba (\texttt{cap=35} vs.\ \texttt{cap=260}).}
 \label{fig:ww_baseline}
-\end{figure}
+\end{figure*}
 
-Three empirical gaps emerge from Table~\ref{tab:ww_repro}. First, on Borg, \texttt{carbon\_opt} reduces carbon to 28,298.25 but increases water to 909.17, whereas \texttt{water\_opt} cuts water to 795.74 at 31,611.83 carbon, confirming the objective conflict. Second, on the heavier Alibaba trace, single-objective LP schedulers drop completions from 15,134 to 12,562--12,569 jobs and take 571--598~s to solve, exposing vulnerability to queue backlog. Third, WaterWise lacks hard residency, TEE attestation, drought, and audit mechanisms. This leads to our narrowed research question: \textit{under matched arrivals, capacities, and hard policy invariants, how much carbon, water, and compliance benefit does EcoTrust-DT deliver, and when does a short-horizon Digital Twin lookahead improve over current-telemetry policy scheduling?}
+Three empirical gaps emerge from Table~\ref{tab:ww_repro}. First, single-objective Borg runs confirm the carbon--water conflict: optimizing carbon alone raises water use by 7.81\% over WaterWise, whereas optimizing water alone raises carbon by 4.88\%. Second, under tight Alibaba capacity (\texttt{cap=35}), single-objective MILPs lose over 2,500 completions and take 571--598~s to solve, exposing acute queue backlog vulnerability. Third, WaterWise includes no hard residency, TEE attestation, drought, or audit mechanisms. This frames our core research question: \textit{under matched arrivals, capacities, and hard policy invariants, how much carbon, water, and compliance benefit does EcoTrust-DT deliver, and when does short-horizon Digital-Twin lookahead outperform current-telemetry policy scheduling?}
 
 %======================================================================
 \section{Proposed EcoTrust-DT Framework}
@@ -205,7 +203,7 @@ Fig.~\ref{fig:arch} illustrates the EcoTrust-DT pipeline. Every incoming AI-agen
 \node[box, below=of a] (b) {Hard Policy Filter $F(i,r)$: residency, TEE, drought, outage, SLO};
 \node[box, below=of b] (c) {Lightweight Digital Twin: state sync $S_i(t)$ + horizon forecast $\hat{y}_i(t+\Delta t)$};
 \node[box, below=of c] (d) {Multi-Objective Scorer: min-max normalized $\mathrm{EcoScore}(i,r)$};
-\node[box, below=of d] (e) {Dispatch to $i^* \in S(r)$ \& observe actual $(C, W, L, Q)$};
+\node[box, below=of d] (e) {Dispatch to $i^* \in S(r)$ \& observe actual $(C, W, L, q)$};
 \node[box, below=of e] (f) {Twin MAE Feedback + SHA-256 Hash-Chained Audit Log};
 \draw[arr] (a) -- (b);
 \draw[arr] (b) -- (c);
@@ -222,7 +220,30 @@ Fig.~\ref{fig:arch} illustrates the EcoTrust-DT pipeline. Every incoming AI-agen
 \subsection{Workload and Federated Infrastructure Model}
 Each AI-agent request $r$ is modeled in \texttt{src/ecotrust\_dt/models.py} as an immutable record containing arrival step $t_r$, exact arrival timestamp (s), source jurisdiction $z_r \in \{\text{eu}, \text{us}, \text{apac}\}$, workload class (\texttt{llm\_inference} or \texttt{agent\_batch\_rag}), required GPU memory $m_r$ (GB), modeled energy $E_r$ (kWh), service duration $T_r$ (s), latency deadline $\mathrm{SLO}_r$ (s), data classification $d_r \in \{\text{public}, \text{internal}, \text{confidential}, \text{restricted}\}$, approved jurisdictions $R_r$, hardware attestation requirement $\tau_r \in \{0,1\}$, and six objective weights $(\alpha,\beta,\gamma,\delta,\epsilon,\zeta)$ summing to unity.
 
-The federated testbed models eight heterogeneous sites across three jurisdictions (\texttt{eu}, \texttt{us}, \texttt{apac}): five cloud regions and three low-latency edge nodes totaling 76 GPU slots. In Europe (\texttt{eu}), \texttt{zurich-cloud} (14 slots, 80~GB, attested, $\mathrm{PUE}=1.18$, \$0.14/kWh), \texttt{madrid-cloud} (12 slots, 80~GB, attested, $\mathrm{PUE}=1.22$, \$0.11/kWh), \texttt{milan-cloud} (12 slots, 48~GB, unattested, $\mathrm{PUE}=1.24$, \$0.12/kWh), and \texttt{zurich-edge} (4 slots, 24~GB, attested, $\mathrm{PUE}=1.32$, \$0.16/kWh) serve regional traffic. In North America (\texttt{us}), \texttt{oregon-cloud} (16 slots, 80~GB, attested, $\mathrm{PUE}=1.15$, \$0.09/kWh) and \texttt{oregon-edge} (4 slots, 24~GB, attested, $\mathrm{PUE}=1.30$, \$0.11/kWh) provide low-cost compute. In Asia--Pacific (\texttt{apac}), \texttt{mumbai-cloud} (12 slots, 48~GB, unattested, $\mathrm{PUE}=1.28$, \$0.08/kWh) and \texttt{mumbai-edge} (4 slots, 24~GB, unattested, $\mathrm{PUE}=1.35$, \$0.10/kWh) offer low regional RTT ($8$~ms edge, $25$~ms cloud) but lack TEE attestation. Inter-region RTTs range from $115$~ms (\texttt{eu}--\texttt{us}) to $180$~ms (\texttt{us}--\texttt{apac}). When a request is dispatched to site $i$, \texttt{SiteState.reserve\_slot()} assigns it to the earliest-free GPU slot, returning exact queueing wait $q = \max(0, t_{\mathrm{free}} - t_{\mathrm{now}})$ and advancing that slot by $T_r$.
+The federated testbed spans eight heterogeneous sites across three legal jurisdictions (\texttt{eu}, \texttt{us}, \texttt{apac}): five cloud regions and three low-latency edge nodes totaling 78 GPU slots in Normal/Stress and 23 slots in the congested regimes (Table~\ref{tab:testbed}). Regional RTTs are 8~ms for edge and 25~ms for cloud sites, whereas inter-region RTTs range from 115~ms (\texttt{eu}--\texttt{us}) to 180~ms (\texttt{us}--\texttt{apac}). Neither \texttt{milan-cloud} nor the two APAC sites provide TEE attestation hardware. When a request is dispatched to site $i$, \texttt{SiteState.reserve\_slot()} assigns it to the earliest-free GPU slot, returning exact queueing wait $q = \max(0, t_{\mathrm{free}} - t_{\mathrm{now}})$ and advancing that slot by $T_r$.
+
+\begin{table}[!t]
+\caption{Federated Cloud--Edge Testbed Specifications}
+\label{tab:testbed}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Site} & \textbf{Reg.} & \textbf{Slots (N/C)} & \textbf{Mem} & \textbf{TEE} & \textbf{PUE} & \textbf{\$/kWh} \\
+\midrule
+\texttt{zurich-cloud} & \texttt{eu} & 14 / 4 & 80 GB & Yes & 1.18 & 0.14 \\
+\texttt{madrid-cloud} & \texttt{eu} & 12 / 3 & 80 GB & Yes & 1.22 & 0.11 \\
+\texttt{milan-cloud} & \texttt{eu} & 12 / 3 & 48 GB & No & 1.24 & 0.12 \\
+\texttt{zurich-edge} & \texttt{eu} & 4 / 2 & 24 GB & Yes & 1.32 & 0.16 \\
+\texttt{oregon-cloud} & \texttt{us} & 16 / 4 & 80 GB & Yes & 1.15 & 0.09 \\
+\texttt{oregon-edge} & \texttt{us} & 4 / 2 & 24 GB & Yes & 1.30 & 0.11 \\
+\texttt{mumbai-cloud} & \texttt{apac} & 12 / 3 & 48 GB & No & 1.28 & 0.08 \\
+\texttt{mumbai-edge} & \texttt{apac} & 4 / 2 & 24 GB & No & 1.35 & 0.10 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsection{Hard Policy Filter}
 Before any optimization occurs, \texttt{HardPolicyFilter} (\texttt{policy\_filter.py}) evaluates site eligibility $F(i,r) \in \{0,1\}$:
@@ -237,7 +258,7 @@ Each predicate emits an explicit rejection tag: \texttt{site\_outage} ($\mathrm{
 \subsection{Lightweight Digital Twin and Multi-Objective Scorer}
 At each one-minute telemetry poll, \texttt{LightweightDigitalTwin} (\texttt{digital\_twin.py}) synchronizes a sliding 15-step state snapshot $S_i(t)$ of carbon intensity, water intensity, queue wait, electricity price, and an outage exponential moving average ($\mathrm{outage\_ema}$). Over a $\Delta t = 5$-minute horizon, it estimates near-future carbon, water, and queue delay using damped exponential smoothing ($\alpha_{\mathrm{ema}}=0.40$, trend $\beta_{\mathrm{tr}}=0.25$):
 \begin{equation}
-\hat{y}_i(t+\Delta t) = 0.65\,y_i(t) + 0.35\,\bar{y}_i(t) + \beta_{\mathrm{tr}}\,\hat{s}_i(t)\min(5,\Delta t),
+\hat{y}_i(t+\Delta t) = \max\bigl(0,\, 0.65\,y_i(t) + 0.35\,\bar{y}_i(t) + \beta_{\mathrm{tr}}\,\hat{s}_i(t)\min(5,\Delta t)\bigr),
 \end{equation}
 where $\bar{y}_i(t)$ is the EMA anchor and $\hat{s}_i(t)$ is the slope over the last three samples. In lookahead mode, the twin maintains an in-flight virtual replica of GPU slot reservations between remote telemetry polls and estimates queue delay as $\hat{q}_i = \max(q_{\mathrm{live}},\, 0.70\,q_{\mathrm{live}} + 0.30\,\hat{q}_{\mathrm{trend}})$, whereas reactive polled scheduling (\texttt{current}) observes only the most recent periodic telemetry snapshot. Site operational risk combines utilization saturation ($1 - \text{free\_slots}/\text{capacity}$) with outage history ($0.7\cdot\text{congestion} + 0.3\cdot\mathrm{outage\_ema}$). To support rigorous ablation, the twin implements four explicit modes: \texttt{lookahead}, \texttt{current}, \texttt{stale} (lagged by $k=10$ steps), and \texttt{noisy} (zero-mean Gaussian perturbation with $\sigma = 0.25\,|y|$). Upon job completion, \texttt{record\_feedback()} accumulates absolute errors $|\,y_{\mathrm{actual}} - \hat{y}\,|$ to report live $\mathrm{MAE}_{\mathrm{carbon}}$, $\mathrm{MAE}_{\mathrm{water}}$, and $\mathrm{MAE}_{\mathrm{queue}}$.
 
@@ -253,18 +274,18 @@ Interactive LLM inference uses weights $(0.28,0.28,0.18,0.06,0.14,0.06)$ to bala
 \begin{algorithmic}[1]
 \REQUIRE Request $r$, site states $\{S_i(t)\}$, Digital Twin $\mathcal{T}$
 \ENSURE Selected site $i^*$ and hash-chained audit entry
-\STATE Predict $\hat{q}_i, \hat{c}_i, \hat{w}_i, \hat{p}_i, \hat{r}_i \leftarrow \mathcal{T}.\text{predict}(i, t)$ for all sites
-\STATE $S(r) \leftarrow \text{HardPolicyFilter}(r, \{S_i(t)\}, \{\hat{q}_i\}, \text{slo}=\text{True})$
+\STATE Predict $(\widehat{\mathrm{CI}}_i, \widehat{\mathrm{WI}}_i, \hat{q}_i, \hat{p}_i, \hat{R}_i) \leftarrow \mathcal{T}.\mathrm{predict}(i, t)$ for all $i$
+\STATE $S(r) \leftarrow \mathrm{HardPolicyFilter}(r, \{S_i(t)\}, \{\hat{q}_i\}, \mathrm{slo}=\mathrm{True})$
 \IF{$S(r) = \emptyset$}
-  \STATE $S(r) \leftarrow \text{HardPolicyFilter}(r, \{S_i(t)\}, \{\hat{q}_i\}, \text{slo}=\text{False})$
+  \STATE $S(r) \leftarrow \mathrm{HardPolicyFilter}(r, \{S_i(t)\}, \{\hat{q}_i\}, \mathrm{slo}=\mathrm{False})$
 \ENDIF
 \IF{$S(r) = \emptyset$}
   \STATE Reject $r$ safely; append audit entry; \textbf{return} $\emptyset$
 \ENDIF
-\STATE Compute min-max normalized $\mathrm{EcoScore}(i,r)$ for $i \in S(r)$
+\STATE Normalize $(\tilde{C}_{i,r}, \tilde{W}_{i,r}, \tilde{L}_{i,r}, \tilde{P}_{i,r}, \tilde{Q}_{i,r}, \tilde{R}_{i,r})$ and compute $\mathrm{EcoScore}(i,r)$ for $i \in S(r)$
 \STATE $i^* \leftarrow \arg\min_{i \in S(r)} \mathrm{EcoScore}(i,r)$
-\STATE Reserve GPU slot on $i^*$; observe actual $(C, W, L, Q)$
-\STATE $\mathcal{T}.\text{record\_feedback}(\cdot)$; append SHA-256 audit entry
+\STATE Reserve GPU slot on $i^*$; observe actual $(C, W, L, q)$
+\STATE $\mathcal{T}.\mathrm{record\_feedback}(\cdot)$; append SHA-256 audit entry
 \end{algorithmic}
 \end{algorithm}
 
@@ -276,19 +297,19 @@ Every placement or rejection generates a pseudonymous \texttt{AuditEntry} contai
 \label{sec:setup}
 
 \subsection{Paired Factorial Arms and Multi-Trace Regimes}
-We evaluate eight paired experimental arms across five random seeds ($40$--$44$), 1,440 one-minute steps per run, and four operating regimes (160 total runs in \texttt{experiments/run\_ecotrust\_experiments.py}). The first four arms form a $2 \times 2$ factorial ablation isolating Component~A (\texttt{HardPolicyFilter}) and Component~B (\texttt{LightweightDigitalTwin} lookahead), followed by four predictor and objective ablations:
+We evaluate eight paired experimental arms across five random seeds (40--44), 1,440 one-minute steps per run, and four operating regimes (160 total runs in \texttt{experiments/run\_ecotrust\_experiments.py}). The first four arms form a $2 \times 2$ factorial ablation isolating Component~A (\texttt{HardPolicyFilter}) and Component~B (\texttt{LightweightDigitalTwin} lookahead), followed by four predictor and objective ablations:
 \begin{itemize}[leftmargin=*]
-    \item \textbf{A1 (\texttt{A1\_round\_robin}, Baseline):} Policy-unaware round-robin across available sites (neither Component~A nor Component~B).
-    \item \textbf{A1b (\texttt{A1b\_dt\_no\_policy}, +Component~B only):} Full Digital-Twin virtual slot sync, 5-minute trend prediction, and six-term \texttt{EcoScore}, without \texttt{HardPolicyFilter}.
-    \item \textbf{A2 (\texttt{A2\_current\_policy}, +Component~A only):} Enforces \texttt{HardPolicyFilter} and scores feasible sites with \texttt{EcoScore} using only the latest telemetry poll (no twin lookahead).
-    \item \textbf{A3 (\texttt{A3\_ecotrust\_dt}, +Component~A + Component~B):} Full EcoTrust-DT combining \texttt{HardPolicyFilter}, virtual GPU slot sync, 5-minute trend lookahead, MAE feedback, and SHA-256 hash-chained audit logging.
-    \item \textbf{A4 (\texttt{A4\_stale\_dt}, \texttt{A4\_noisy\_dt}):} Policy-safe twin ablations using 10-step stale telemetry or 25\% Gaussian forecast noise.
-    \item \textbf{A5 (\texttt{A5\_carbon\_only}, \texttt{A5\_water\_only}):} Policy-safe single-objective variants ($\alpha=1$ or $\beta=1$) isolating the carbon--water trade-off.
+    \item \textbf{A1 (RR, Baseline):} Policy-unaware round-robin across available sites (neither Component~A nor Component~B; \texttt{A1\_round\_robin}).
+    \item \textbf{A1b (DT-NoPol, +Component~B only):} Full Digital-Twin virtual slot sync, 5-minute trend prediction, and six-term \texttt{EcoScore}, without \texttt{HardPolicyFilter} (\texttt{A1b\_dt\_no\_policy}).
+    \item \textbf{A2 (Pol-Curr, +Component~A only):} Enforces \texttt{HardPolicyFilter} and scores feasible sites with \texttt{EcoScore} using only the latest telemetry poll (\texttt{A2\_current\_policy}).
+    \item \textbf{A3 (EcoTrust-DT, +Component~A + Component~B):} Full EcoTrust-DT combining \texttt{HardPolicyFilter}, virtual GPU slot sync, 5-minute trend lookahead, MAE feedback, and SHA-256 hash-chained audit logging (\texttt{A3\_ecotrust\_dt}).
+    \item \textbf{A4s (Stale) and A4n (Noisy):} Policy-safe twin ablations using 10-step stale telemetry or 25\% Gaussian forecast noise (\texttt{A4\_stale\_dt}, \texttt{A4\_noisy\_dt}).
+    \item \textbf{A5c (C-Only) and A5w (W-Only):} Policy-safe single-objective variants ($\alpha=1$ or $\beta=1$) isolating the carbon--water trade-off (\texttt{A5\_carbon\_only}, \texttt{A5\_water\_only}).
 \end{itemize}
 
 To evaluate both original WaterWise traces (Google Borg and Alibaba) across flat and congested regimes, we execute four scenarios (40 runs each):
 \begin{enumerate}[leftmargin=*]
-    \item \textbf{Normal (Borg, 12,558 requests/run):} Numerically sorted Borg arrivals scaled by $0.75\times$, piecewise-constant hourly WaterWise telemetry, and 76 federated GPU slots.
+    \item \textbf{Normal (Borg, 12,558 requests/run):} Numerically sorted Borg arrivals scaled by $0.75\times$, piecewise-constant hourly WaterWise telemetry, and 78 federated GPU slots.
     \item \textbf{Stress (Borg, 15,430 requests/run):} Adds two $2.2\times$ arrival bursts (steps 300--450 and 900--1,050), a $2.4\times$ carbon spike in Zurich (steps 400--600), a drought block in Madrid (steps 500--800), a 60-minute outage at \texttt{oregon-cloud} (steps 700--760), and a $1.5\times$ EU price surge (steps 900--1,100).
     \item \textbf{Borg Volatile--Congested (15,430 requests/run):} Preserves all Stress fault events while introducing: (a) linearly interpolated sub-hourly ramps from the real WaterWise hourly CI, EWIF, and wet-bulb anchor files; (b) 23 total GPU slots (4 in Zurich/Oregon cloud, 3 in Madrid/Milan/Mumbai cloud, 2 per edge site) with heavier agentic service times (3.5--11.5~s LLM inference, 14--30~s SLO; 24--65~s batch RAG, 75--140~s SLO); and (c) 60-second remote telemetry polling with execution-midpoint accounting $t_{\mathrm{exec}} = t_r + q + T_r/2$.
     \item \textbf{Alibaba Volatile--Congested (15,973 requests/run):} Applies the exact 23-GPU congested infrastructure, fault events, interpolated grid ramps, and 60-second telemetry polling to the real Alibaba arrival trace (scaled by $0.36\times$ to match Borg request volume while preserving Alibaba's sharper multi-job micro-bursts).
@@ -304,33 +325,43 @@ Because public Borg and Alibaba traces do not record prompt confidentiality, leg
 Table~\ref{tab:ecotrust_results} summarizes five-seed means and standard deviations across all eight arms in the Normal and Stress Borg regimes, Table~\ref{tab:volatile_results} reports both the Borg and Alibaba Volatile--Congested regimes, and Figs.~\ref{fig:pareto}, \ref{fig:policy_overhead}, and~\ref{fig:volatile} plot the sustainability frontier, $2 \times 2$ policy-violation ablation, runtime overhead, and multi-trace congestion behavior.
 
 \begin{table*}[!t]
-\caption{Paired EcoTrust-DT Results Across 5 Seeds: Borg Normal (12,558 Requests) and Stress (15,430 Requests, 76 GPU Slots)}
+\caption{Paired EcoTrust-DT Results Across 5 Seeds: Borg Normal (12,558 Req.) and Stress (15,430 Req., 78 GPU Slots)}
 \label{tab:ecotrust_results}
 \centering
 \scriptsize
-\setlength{\tabcolsep}{4pt}
+\setlength{\tabcolsep}{5.5pt}
 \renewcommand{\arraystretch}{1.12}
-\begin{tabular}{@{}llccccccc@{}}
+\begin{tabular}{@{}lccccccc@{}}
 \toprule
-\textbf{Scenario} & \textbf{Arm} & \textbf{Completed} & \textbf{Carbon / 1k} & \textbf{Water / 1k} & \textbf{p95 Lat.\ (s)} & \textbf{SLO (\%)} & \textbf{Policy Viol.} & \textbf{Dec.\ (ms)} \\
+\textbf{Arm} & \textbf{Completed} &
+\begin{tabular}[c]{@{}c@{}}\textbf{Carbon}\\\textbf{(gCO$_2$e/1k)}\end{tabular} &
+\begin{tabular}[c]{@{}c@{}}\textbf{Water}\\\textbf{(L/1k)}\end{tabular} &
+\begin{tabular}[c]{@{}c@{}}$\boldsymbol{p_{95}}$ \textbf{Lat.}\\\textbf{(s)}\end{tabular} &
+\begin{tabular}[c]{@{}c@{}}\textbf{SLO}\\\textbf{(\%)}\end{tabular} &
+\begin{tabular}[c]{@{}c@{}}\textbf{Policy}\\\textbf{Viol.}\end{tabular} &
+\begin{tabular}[c]{@{}c@{}}\textbf{Dec.}\\\textbf{(ms)}\end{tabular} \\
 \midrule
-Normal & A1\_round\_robin & 12,558.0 $\pm$ 0.0 & 534.25 $\pm$ 5.77 & 35.85 $\pm$ 0.30 & 30.41 $\pm$ 0.28 & 100.00 $\pm$ 0.00 & 4,866.6 $\pm$ 54.27 & 0.037 $\pm$ 0.003 \\
-Normal & A1b\_dt\_no\_policy & 12,558.0 $\pm$ 0.0 & 167.98 $\pm$ 2.33 & 25.71 $\pm$ 0.29 & 30.38 $\pm$ 0.31 & 100.00 $\pm$ 0.00 & 1,986.2 $\pm$ 40.99 & 0.127 $\pm$ 0.009 \\
-Normal & A2\_current\_policy & 11,662.4 $\pm$ 21.96 & 137.37 $\pm$ 1.20 & 28.44 $\pm$ 0.26 & 30.36 $\pm$ 0.31 & 92.87 $\pm$ 0.18 & 0.0 $\pm$ 0.0 & 0.103 $\pm$ 0.005 \\
-Normal & \textbf{A3\_ecotrust\_dt} & 11,662.4 $\pm$ 21.96 & \textbf{137.32 $\pm$ 1.24} & \textbf{28.44 $\pm$ 0.25} & 30.36 $\pm$ 0.31 & 92.87 $\pm$ 0.18 & \textbf{0.0 $\pm$ 0.0} & 0.131 $\pm$ 0.005 \\
-Normal & A4\_stale\_dt & 11,662.4 $\pm$ 21.96 & 138.04 $\pm$ 1.00 & 28.46 $\pm$ 0.26 & 30.36 $\pm$ 0.31 & 92.87 $\pm$ 0.18 & 0.0 $\pm$ 0.0 & 0.123 $\pm$ 0.014 \\
-Normal & A4\_noisy\_dt & 11,662.4 $\pm$ 21.96 & 120.98 $\pm$ 2.02 & 30.17 $\pm$ 0.25 & 30.36 $\pm$ 0.30 & 92.87 $\pm$ 0.18 & 0.0 $\pm$ 0.0 & 0.123 $\pm$ 0.005 \\
-Normal & A5\_carbon\_only & 11,662.4 $\pm$ 21.96 & 48.90 $\pm$ 0.37 & 30.62 $\pm$ 0.27 & 30.36 $\pm$ 0.31 & 92.87 $\pm$ 0.18 & 0.0 $\pm$ 0.0 & 0.098 $\pm$ 0.005 \\
-Normal & A5\_water\_only & 11,662.4 $\pm$ 21.96 & 184.65 $\pm$ 1.54 & 26.76 $\pm$ 0.24 & 30.38 $\pm$ 0.31 & 92.87 $\pm$ 0.18 & 0.0 $\pm$ 0.0 & 0.095 $\pm$ 0.003 \\
+\multicolumn{8}{@{}l}{\textit{Panel A: Borg Normal Regime (12,558 Requests/Run, Piecewise-Constant Hourly Telemetry)}} \\
 \midrule
-Stress & A1\_round\_robin & 15,430.0 $\pm$ 0.0 & 536.64 $\pm$ 7.35 & 35.94 $\pm$ 0.28 & 30.45 $\pm$ 0.29 & 100.00 $\pm$ 0.00 & 6,256.8 $\pm$ 53.48 & 0.044 $\pm$ 0.009 \\
-Stress & A1b\_dt\_no\_policy & 15,430.0 $\pm$ 0.0 & 165.19 $\pm$ 1.31 & 25.97 $\pm$ 0.19 & 30.42 $\pm$ 0.29 & 100.00 $\pm$ 0.00 & 3,008.4 $\pm$ 31.67 & 0.139 $\pm$ 0.006 \\
-Stress & A2\_current\_policy & 14,326.4 $\pm$ 20.26 & 134.52 $\pm$ 1.62 & 28.57 $\pm$ 0.25 & 30.38 $\pm$ 0.30 & 92.85 $\pm$ 0.13 & 0.0 $\pm$ 0.0 & 0.106 $\pm$ 0.012 \\
-Stress & \textbf{A3\_ecotrust\_dt} & 14,326.4 $\pm$ 20.26 & \textbf{134.54 $\pm$ 1.63} & \textbf{28.57 $\pm$ 0.25} & 30.38 $\pm$ 0.30 & 92.85 $\pm$ 0.13 & \textbf{0.0 $\pm$ 0.0} & 0.149 $\pm$ 0.041 \\
-Stress & A4\_stale\_dt & 14,326.4 $\pm$ 20.26 & 134.71 $\pm$ 1.56 & 28.57 $\pm$ 0.26 & 30.38 $\pm$ 0.30 & 92.85 $\pm$ 0.13 & 0.0 $\pm$ 0.0 & 0.119 $\pm$ 0.017 \\
-Stress & A4\_noisy\_dt & 14,326.4 $\pm$ 20.26 & 119.44 $\pm$ 1.25 & 30.24 $\pm$ 0.28 & 30.38 $\pm$ 0.30 & 92.85 $\pm$ 0.13 & 0.0 $\pm$ 0.0 & 0.144 $\pm$ 0.038 \\
-Stress & A5\_carbon\_only & 14,326.4 $\pm$ 20.26 & 50.38 $\pm$ 0.42 & 30.48 $\pm$ 0.28 & 30.39 $\pm$ 0.30 & 92.85 $\pm$ 0.13 & 0.0 $\pm$ 0.0 & 0.101 $\pm$ 0.006 \\
-Stress & A5\_water\_only & 14,326.4 $\pm$ 20.26 & 185.14 $\pm$ 1.54 & 26.98 $\pm$ 0.25 & 30.40 $\pm$ 0.31 & 92.85 $\pm$ 0.13 & 0.0 $\pm$ 0.0 & 0.113 $\pm$ 0.032 \\
+A1 (RR) & 12,558.0 $\pm$ 0.0 & 534.25 $\pm$ 5.77 & 35.85 $\pm$ 0.30 & 30.41 $\pm$ 0.28 & 100.00 $\pm$ 0.00 & 4,866.6 $\pm$ 54.27 & 0.037 $\pm$ 0.003 \\
+A1b (DT-NoPol) & 12,558.0 $\pm$ 0.0 & 167.98 $\pm$ 2.33 & 25.71 $\pm$ 0.29 & 30.38 $\pm$ 0.31 & 100.00 $\pm$ 0.00 & 1,986.2 $\pm$ 40.99 & 0.127 $\pm$ 0.009 \\
+A2 (Pol-Curr) & 11,662.4 $\pm$ 21.96 & 137.37 $\pm$ 1.20 & 28.44 $\pm$ 0.26 & 30.36 $\pm$ 0.31 & 92.87 $\pm$ 0.18 & 0.0 $\pm$ 0.0 & 0.103 $\pm$ 0.005 \\
+\textbf{A3 (EcoTrust-DT)} & 11,662.4 $\pm$ 21.96 & \textbf{137.32 $\pm$ 1.24} & \textbf{28.44 $\pm$ 0.25} & 30.36 $\pm$ 0.31 & 92.87 $\pm$ 0.18 & \textbf{0.0 $\pm$ 0.0} & 0.131 $\pm$ 0.005 \\
+A4s (Stale) & 11,662.4 $\pm$ 21.96 & 138.04 $\pm$ 1.00 & 28.46 $\pm$ 0.26 & 30.36 $\pm$ 0.31 & 92.87 $\pm$ 0.18 & 0.0 $\pm$ 0.0 & 0.123 $\pm$ 0.014 \\
+A4n (Noisy) & 11,662.4 $\pm$ 21.96 & 120.98 $\pm$ 2.02 & 30.17 $\pm$ 0.25 & 30.36 $\pm$ 0.30 & 92.87 $\pm$ 0.18 & 0.0 $\pm$ 0.0 & 0.123 $\pm$ 0.005 \\
+A5c (C-Only) & 11,662.4 $\pm$ 21.96 & 48.90 $\pm$ 0.37 & 30.62 $\pm$ 0.27 & 30.36 $\pm$ 0.31 & 92.87 $\pm$ 0.18 & 0.0 $\pm$ 0.0 & 0.098 $\pm$ 0.005 \\
+A5w (W-Only) & 11,662.4 $\pm$ 21.96 & 184.65 $\pm$ 1.54 & 26.76 $\pm$ 0.24 & 30.38 $\pm$ 0.31 & 92.87 $\pm$ 0.18 & 0.0 $\pm$ 0.0 & 0.095 $\pm$ 0.003 \\
+\midrule
+\multicolumn{8}{@{}l}{\textit{Panel B: Borg Stress Regime (15,430 Requests/Run, Bursts + Carbon Spike + Madrid Drought + Oregon Outage)}} \\
+\midrule
+A1 (RR) & 15,430.0 $\pm$ 0.0 & 536.64 $\pm$ 7.35 & 35.94 $\pm$ 0.28 & 30.45 $\pm$ 0.29 & 100.00 $\pm$ 0.00 & 6,256.8 $\pm$ 53.48 & 0.044 $\pm$ 0.009 \\
+A1b (DT-NoPol) & 15,430.0 $\pm$ 0.0 & 165.19 $\pm$ 1.31 & 25.97 $\pm$ 0.19 & 30.42 $\pm$ 0.29 & 100.00 $\pm$ 0.00 & 3,008.4 $\pm$ 31.67 & 0.139 $\pm$ 0.006 \\
+A2 (Pol-Curr) & 14,326.4 $\pm$ 20.26 & 134.52 $\pm$ 1.62 & 28.57 $\pm$ 0.25 & 30.38 $\pm$ 0.30 & 92.85 $\pm$ 0.13 & 0.0 $\pm$ 0.0 & 0.106 $\pm$ 0.012 \\
+\textbf{A3 (EcoTrust-DT)} & 14,326.4 $\pm$ 20.26 & \textbf{134.54 $\pm$ 1.63} & \textbf{28.57 $\pm$ 0.25} & 30.38 $\pm$ 0.30 & 92.85 $\pm$ 0.13 & \textbf{0.0 $\pm$ 0.0} & 0.149 $\pm$ 0.041 \\
+A4s (Stale) & 14,326.4 $\pm$ 20.26 & 134.71 $\pm$ 1.56 & 28.57 $\pm$ 0.26 & 30.38 $\pm$ 0.30 & 92.85 $\pm$ 0.13 & 0.0 $\pm$ 0.0 & 0.119 $\pm$ 0.017 \\
+A4n (Noisy) & 14,326.4 $\pm$ 20.26 & 119.44 $\pm$ 1.25 & 30.24 $\pm$ 0.28 & 30.38 $\pm$ 0.30 & 92.85 $\pm$ 0.13 & 0.0 $\pm$ 0.0 & 0.144 $\pm$ 0.038 \\
+A5c (C-Only) & 14,326.4 $\pm$ 20.26 & 50.38 $\pm$ 0.42 & 30.48 $\pm$ 0.28 & 30.39 $\pm$ 0.30 & 92.85 $\pm$ 0.13 & 0.0 $\pm$ 0.0 & 0.101 $\pm$ 0.006 \\
+A5w (W-Only) & 14,326.4 $\pm$ 20.26 & 185.14 $\pm$ 1.54 & 26.98 $\pm$ 0.25 & 30.40 $\pm$ 0.31 & 92.85 $\pm$ 0.13 & 0.0 $\pm$ 0.0 & 0.113 $\pm$ 0.032 \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -340,66 +371,78 @@ Stress & A5\_water\_only & 14,326.4 $\pm$ 20.26 & 185.14 $\pm$ 1.54 & 26.98 $\pm
 \label{tab:volatile_results}
 \centering
 \scriptsize
-\setlength{\tabcolsep}{2.9pt}
+\setlength{\tabcolsep}{3.0pt}
 \renewcommand{\arraystretch}{1.12}
-\begin{tabular}{@{}llcccccccc@{}}
+\begin{tabular}{@{}lcccccccc@{}}
 \toprule
-\textbf{Trace} & \textbf{Arm} & \textbf{Carbon / 1k} & \textbf{Water / 1k} & \textbf{Mean Queue (s)} & \textbf{p95 Lat.\ (s)} & \textbf{p99 Lat.\ (s)} & \textbf{SLO (\%)} & \textbf{Queue MAE (s)} & \textbf{Policy Viol.} \\
+\textbf{Arm} &
+\begin{tabular}[c]{@{}c@{}}\textbf{Carbon}\\\textbf{(gCO$_2$e/1k)}\end{tabular} &
+\begin{tabular}[c]{@{}c@{}}\textbf{Water}\\\textbf{(L/1k)}\end{tabular} &
+\begin{tabular}[c]{@{}c@{}}\textbf{Mean Q}\\\textbf{(s)}\end{tabular} &
+\begin{tabular}[c]{@{}c@{}}$\boldsymbol{p_{95}}$ \textbf{Lat.}\\\textbf{(s)}\end{tabular} &
+\begin{tabular}[c]{@{}c@{}}$\boldsymbol{p_{99}}$ \textbf{Lat.}\\\textbf{(s)}\end{tabular} &
+\begin{tabular}[c]{@{}c@{}}\textbf{SLO}\\\textbf{(\%)}\end{tabular} &
+\begin{tabular}[c]{@{}c@{}}\textbf{Q-MAE}\\\textbf{(s)}\end{tabular} &
+\begin{tabular}[c]{@{}c@{}}\textbf{Policy}\\\textbf{Viol.}\end{tabular} \\
 \midrule
-Borg & A1\_round\_robin & 963.55 $\pm$ 13.61 & 64.28 $\pm$ 0.48 & 0.43 $\pm$ 0.05 & 57.22 $\pm$ 0.59 & 63.94 $\pm$ 0.18 & 99.01 $\pm$ 0.08 & 0.00 $\pm$ 0.00 & 6,256.8 $\pm$ 53.48 \\
-Borg & A1b\_dt\_no\_policy & 213.83 $\pm$ 2.03 & 50.53 $\pm$ 0.42 & 0.94 $\pm$ 0.14 & 58.32 $\pm$ 0.55 & 67.88 $\pm$ 3.49 & 98.65 $\pm$ 0.25 & 0.13 $\pm$ 0.01 & 3,405.4 $\pm$ 99.70 \\
-Borg & A2\_current\_policy & 228.84 $\pm$ 2.74 & 51.73 $\pm$ 0.46 & 4.66 $\pm$ 0.33 & 62.89 $\pm$ 0.89 & 111.47 $\pm$ 7.83 & 86.31 $\pm$ 0.29 & 4.59 $\pm$ 0.30 & 0.0 $\pm$ 0.0 \\
-Borg & \textbf{A3\_ecotrust\_dt} & \textbf{205.94 $\pm$ 3.09} & \textbf{52.97 $\pm$ 0.60} & \textbf{0.36 $\pm$ 0.06} & \textbf{57.33 $\pm$ 0.62} & \textbf{64.02 $\pm$ 0.21} & \textbf{92.55 $\pm$ 0.18} & \textbf{0.08 $\pm$ 0.01} & \textbf{0.0 $\pm$ 0.0} \\
-Borg & A4\_stale\_dt & 228.33 $\pm$ 2.29 & 51.81 $\pm$ 0.46 & 8.08 $\pm$ 1.94 & 74.89 $\pm$ 10.31 & 218.70 $\pm$ 47.32 & 86.18 $\pm$ 0.38 & 8.09 $\pm$ 1.93 & 0.0 $\pm$ 0.0 \\
-Borg & A4\_noisy\_dt & 220.43 $\pm$ 3.22 & 54.37 $\pm$ 0.47 & 0.27 $\pm$ 0.04 & 57.15 $\pm$ 0.58 & 63.89 $\pm$ 0.15 & 92.59 $\pm$ 0.17 & 0.21 $\pm$ 0.01 & 0.0 $\pm$ 0.0 \\
-Borg & A5\_carbon\_only & 103.77 $\pm$ 1.92 & 54.93 $\pm$ 0.55 & 7.76 $\pm$ 0.13 & 71.62 $\pm$ 1.48 & 129.10 $\pm$ 6.71 & 82.77 $\pm$ 0.23 & 7.15 $\pm$ 0.16 & 0.0 $\pm$ 0.0 \\
-Borg & A5\_water\_only & 294.91 $\pm$ 3.27 & 49.53 $\pm$ 0.47 & 9.75 $\pm$ 0.63 & 82.84 $\pm$ 2.54 & 154.87 $\pm$ 13.49 & 81.62 $\pm$ 0.80 & 8.68 $\pm$ 0.60 & 0.0 $\pm$ 0.0 \\
+\multicolumn{9}{@{}l}{\textit{Panel A: Google Borg Volatile--Congested (15,430 Requests/Run, 23 GPUs, 60~s Polling)}} \\
 \midrule
-Alibaba & A1\_round\_robin & 996.78 $\pm$ 8.92 & 64.65 $\pm$ 0.41 & 768.08 $\pm$ 33.55 & 2,937.22 $\pm$ 147.45 & 3,286.72 $\pm$ 169.45 & 37.63 $\pm$ 0.67 & 0.00 $\pm$ 0.00 & 6,217.8 $\pm$ 44.51 \\
-Alibaba & A1b\_dt\_no\_policy & 269.58 $\pm$ 1.80 & 55.26 $\pm$ 0.33 & 1,225.67 $\pm$ 43.01 & 4,692.20 $\pm$ 168.77 & 10,269.28 $\pm$ 367.75 & 15.63 $\pm$ 0.16 & 5.12 $\pm$ 0.11 & 3,814.0 $\pm$ 34.69 \\
-Alibaba & A2\_current\_policy & 569.59 $\pm$ 18.93 & 59.99 $\pm$ 0.58 & 419.81 $\pm$ 11.57 & 1,833.34 $\pm$ 35.22 & 2,267.07 $\pm$ 82.99 & 33.68 $\pm$ 0.47 & 62.07 $\pm$ 2.82 & 0.0 $\pm$ 0.0 \\
-Alibaba & \textbf{A3\_ecotrust\_dt} & \textbf{589.91 $\pm$ 10.60} & \textbf{60.25 $\pm$ 0.61} & \textbf{360.51 $\pm$ 18.75} & \textbf{1,697.51 $\pm$ 85.46} & \textbf{2,167.21 $\pm$ 116.10} & \textbf{52.27 $\pm$ 0.42} & \textbf{3.06 $\pm$ 0.08} & \textbf{0.0 $\pm$ 0.0} \\
-Alibaba & A4\_stale\_dt & 542.99 $\pm$ 9.41 & 59.82 $\pm$ 0.54 & 804.23 $\pm$ 51.67 & 3,374.73 $\pm$ 299.85 & 5,104.40 $\pm$ 666.07 & 20.51 $\pm$ 1.35 & 683.69 $\pm$ 44.96 & 0.0 $\pm$ 0.0 \\
-Alibaba & A4\_noisy\_dt & 573.30 $\pm$ 11.05 & 60.80 $\pm$ 0.55 & 381.49 $\pm$ 24.06 & 1,890.39 $\pm$ 109.49 & 2,079.52 $\pm$ 111.79 & 51.79 $\pm$ 0.66 & 84.46 $\pm$ 5.12 & 0.0 $\pm$ 0.0 \\
-Alibaba & A5\_carbon\_only & 412.48 $\pm$ 11.91 & 59.81 $\pm$ 0.52 & 1,027.63 $\pm$ 61.26 & 6,325.73 $\pm$ 274.80 & 7,166.62 $\pm$ 261.93 & 34.31 $\pm$ 0.16 & 71.01 $\pm$ 4.16 & 0.0 $\pm$ 0.0 \\
-Alibaba & A5\_water\_only & 524.84 $\pm$ 10.18 & 57.59 $\pm$ 0.42 & 1,358.84 $\pm$ 120.80 & 8,628.80 $\pm$ 646.81 & 9,509.05 $\pm$ 619.90 & 34.77 $\pm$ 0.53 & 83.60 $\pm$ 5.09 & 0.0 $\pm$ 0.0 \\
+A1 (RR) & 963.55 $\pm$ 13.61 & 64.28 $\pm$ 0.48 & 0.43 $\pm$ 0.05 & 57.22 $\pm$ 0.59 & 63.94 $\pm$ 0.18 & 99.01 $\pm$ 0.08 & 0.00 $\pm$ 0.00 & 6,256.8 $\pm$ 53.48 \\
+A1b (DT-NoPol) & 213.83 $\pm$ 2.03 & 50.53 $\pm$ 0.42 & 0.94 $\pm$ 0.14 & 58.32 $\pm$ 0.55 & 67.88 $\pm$ 3.49 & 98.65 $\pm$ 0.25 & 0.13 $\pm$ 0.01 & 3,405.4 $\pm$ 99.70 \\
+A2 (Pol-Curr) & 228.84 $\pm$ 2.74 & 51.73 $\pm$ 0.46 & 4.66 $\pm$ 0.33 & 62.89 $\pm$ 0.89 & 111.47 $\pm$ 7.83 & 86.31 $\pm$ 0.29 & 4.59 $\pm$ 0.30 & 0.0 $\pm$ 0.0 \\
+\textbf{A3 (EcoTrust-DT)} & \textbf{205.94 $\pm$ 3.09} & \textbf{52.97 $\pm$ 0.60} & \textbf{0.36 $\pm$ 0.06} & \textbf{57.33 $\pm$ 0.62} & \textbf{64.02 $\pm$ 0.21} & \textbf{92.55 $\pm$ 0.18} & \textbf{0.08 $\pm$ 0.01} & \textbf{0.0 $\pm$ 0.0} \\
+A4s (Stale) & 228.33 $\pm$ 2.29 & 51.81 $\pm$ 0.46 & 8.08 $\pm$ 1.94 & 74.89 $\pm$ 10.31 & 218.70 $\pm$ 47.32 & 86.18 $\pm$ 0.38 & 8.09 $\pm$ 1.93 & 0.0 $\pm$ 0.0 \\
+A4n (Noisy) & 220.43 $\pm$ 3.22 & 54.37 $\pm$ 0.47 & 0.27 $\pm$ 0.04 & 57.15 $\pm$ 0.58 & 63.89 $\pm$ 0.15 & 92.59 $\pm$ 0.17 & 0.21 $\pm$ 0.01 & 0.0 $\pm$ 0.0 \\
+A5c (C-Only) & 103.77 $\pm$ 1.92 & 54.93 $\pm$ 0.55 & 7.76 $\pm$ 0.13 & 71.62 $\pm$ 1.48 & 129.10 $\pm$ 6.71 & 82.77 $\pm$ 0.23 & 7.15 $\pm$ 0.16 & 0.0 $\pm$ 0.0 \\
+A5w (W-Only) & 294.91 $\pm$ 3.27 & 49.53 $\pm$ 0.47 & 9.75 $\pm$ 0.63 & 82.84 $\pm$ 2.54 & 154.87 $\pm$ 13.49 & 81.62 $\pm$ 0.80 & 8.68 $\pm$ 0.60 & 0.0 $\pm$ 0.0 \\
+\midrule
+\multicolumn{9}{@{}l}{\textit{Panel B: Alibaba Volatile--Congested (15,973 Requests/Run, 23 GPUs, 60~s Polling)}} \\
+\midrule
+A1 (RR) & 996.78 $\pm$ 8.92 & 64.65 $\pm$ 0.41 & 768.08 $\pm$ 33.55 & 2,937.22 $\pm$ 147.45 & 3,286.72 $\pm$ 169.45 & 37.63 $\pm$ 0.67 & 0.00 $\pm$ 0.00 & 6,217.8 $\pm$ 44.51 \\
+A1b (DT-NoPol) & 269.58 $\pm$ 1.80 & 55.26 $\pm$ 0.33 & 1,225.67 $\pm$ 43.01 & 4,692.20 $\pm$ 168.77 & 10,269.28 $\pm$ 367.75 & 15.63 $\pm$ 0.16 & 5.12 $\pm$ 0.11 & 3,814.0 $\pm$ 34.69 \\
+A2 (Pol-Curr) & 569.59 $\pm$ 18.93 & 59.99 $\pm$ 0.58 & 419.81 $\pm$ 11.57 & 1,833.34 $\pm$ 35.22 & 2,267.07 $\pm$ 82.99 & 33.68 $\pm$ 0.47 & 62.07 $\pm$ 2.82 & 0.0 $\pm$ 0.0 \\
+\textbf{A3 (EcoTrust-DT)} & \textbf{589.91 $\pm$ 10.60} & \textbf{60.25 $\pm$ 0.61} & \textbf{360.51 $\pm$ 18.75} & \textbf{1,697.51 $\pm$ 85.46} & \textbf{2,167.21 $\pm$ 116.10} & \textbf{52.27 $\pm$ 0.42} & \textbf{3.06 $\pm$ 0.08} & \textbf{0.0 $\pm$ 0.0} \\
+A4s (Stale) & 542.99 $\pm$ 9.41 & 59.82 $\pm$ 0.54 & 804.23 $\pm$ 51.67 & 3,374.73 $\pm$ 299.85 & 5,104.40 $\pm$ 666.07 & 20.51 $\pm$ 1.35 & 683.69 $\pm$ 44.96 & 0.0 $\pm$ 0.0 \\
+A4n (Noisy) & 573.30 $\pm$ 11.05 & 60.80 $\pm$ 0.55 & 381.49 $\pm$ 24.06 & 1,890.39 $\pm$ 109.49 & 2,079.52 $\pm$ 111.79 & 51.79 $\pm$ 0.66 & 84.46 $\pm$ 5.12 & 0.0 $\pm$ 0.0 \\
+A5c (C-Only) & 412.48 $\pm$ 11.91 & 59.81 $\pm$ 0.52 & 1,027.63 $\pm$ 61.26 & 6,325.73 $\pm$ 274.80 & 7,166.62 $\pm$ 261.93 & 34.31 $\pm$ 0.16 & 71.01 $\pm$ 4.16 & 0.0 $\pm$ 0.0 \\
+A5w (W-Only) & 524.84 $\pm$ 10.18 & 57.59 $\pm$ 0.42 & 1,358.84 $\pm$ 120.80 & 8,628.80 $\pm$ 646.81 & 9,509.05 $\pm$ 619.90 & 34.77 $\pm$ 0.53 & 83.60 $\pm$ 5.09 & 0.0 $\pm$ 0.0 \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
-\begin{figure}[!t]
+\begin{figure*}[!t]
 \centering
-\includegraphics[width=\columnwidth]{fig2_ecotrust_pareto.pdf}
+\includegraphics[width=0.86\textwidth]{fig2_ecotrust_pareto.pdf}
 \caption{EcoTrust-DT sustainability performance: (a) policy-safe carbon--water frontier on Borg Congested (A2--A5w), and (b) carbon per 1,000 requests across all four Borg and Alibaba regimes.}
 \label{fig:pareto}
-\end{figure}
+\end{figure*}
 
-\begin{figure}[!t]
+\begin{figure*}[!t]
 \centering
-\includegraphics[width=\columnwidth]{fig3_policy_and_overhead.pdf}
+\includegraphics[width=0.86\textwidth]{fig3_policy_and_overhead.pdf}
 \caption{Governance and overhead: (a) $2 \times 2$ policy ablation showing violations in A1 and A1b vs.\ zero in A2--A5w, and (b) per-request decision time.}
 \label{fig:policy_overhead}
-\end{figure}
+\end{figure*}
 
-\begin{figure}[!t]
+\begin{figure*}[!t]
 \centering
-\includegraphics[width=\columnwidth]{fig4_volatile_congested.pdf}
+\includegraphics[width=0.86\textwidth]{fig4_volatile_congested.pdf}
 \caption{Congested regimes (23 GPUs, 60~s polling): (a) Borg $p_{95}$ and $p_{99}$ tail latency, and (b) SLO attainment across Borg and Alibaba policy-safe arms.}
 \label{fig:volatile}
-\end{figure}
+\end{figure*}
 
 \subsection{Factorial Policy Compliance and Auditability}
-Comparing \texttt{A1}, \texttt{A1b}, \texttt{A2}, and \texttt{A3} cleanly separates the two core components. Unfiltered round-robin (\texttt{A1}) breaks residency, attestation, or drought rules on $4,866.6 \pm 54.27$ requests in Normal, $6,256.8 \pm 53.48$ in Borg Stress/Congested, and $6,217.8 \pm 44.51$ in Alibaba Congested. Enabling Component~B alone (\texttt{A1b\_dt\_no\_policy}) lowers carbon and water yet still commits $1,986.2$--$3,814.0$ illegal placements per run because low-carbon regions override legal residency and TEE boundaries. Adding Component~A (\texttt{A2}--\texttt{A5}) produces \textbf{0.0 policy violations} across all 120 policy-enforced runs. Rejections ($895.6 \pm 21.96$ in Normal, $1,103.6 \pm 20.26$ in Borg Stress/Congested, and $1,131.8 \pm 19.42$ in Alibaba Congested, $\approx 7.1\%$ of arrivals) arise solely from confidential/restricted APAC requests when neither Mumbai site provides TEE hardware. Every run passed \texttt{verify\_chain()} with 100\% SHA-256 integrity, and mean \texttt{A3} decision overhead stayed between $0.131$ and $0.161$~ms per request.
+The $2 \times 2$ factorial comparison (\texttt{A1}, \texttt{A1b}, \texttt{A2}, \texttt{A3}) separates governance compliance from predictive optimization (Tables~\ref{tab:ecotrust_results}--\ref{tab:volatile_results} and Fig.~\ref{fig:policy_overhead}). Policy-blind round-robin (\texttt{A1}) violates residency, attestation, or drought rules on 39\%--41\% of arrivals across all four regimes. Enabling Digital-Twin lookahead alone (\texttt{A1b}) cuts carbon and water sharply yet still causes 1,986--3,814 policy breaches per run, proving that environmental scoring cannot substitute for a hard gate. Adding Component~A (\texttt{A2}--\texttt{A5w}) enforces \textbf{0.0 policy violations} across all 120 policy-filtered runs. The $\approx 7.1\%$ rejected arrivals stem solely from confidential and restricted APAC workloads where neither Mumbai site supports TEEs; the scheduler fails closed instead of leaking sensitive data. Every run passed \texttt{verify\_chain()} with 100\% SHA-256 integrity, while mean \texttt{A3} decision latency stayed within 0.131--0.161~ms per request.
 
 \subsection{Carbon--Water Co-Optimization and Flat-Input Boundary (Normal and Stress)}
-In Normal runs, \texttt{A3\_ecotrust\_dt} lowers carbon per 1,000 completed requests from $534.25 \pm 5.77$ to $137.32 \pm 1.24$ ($-74.30\%$) and water from $35.85 \pm 0.30$ to $28.44 \pm 0.25$ ($-20.68\%$) against \texttt{A1}, while holding $p_{95}$ latency steady ($30.36$~s vs.\ $30.41$~s). Stress runs preserve $-74.93\%$ carbon ($536.64 \rightarrow 134.54$) and $-20.50\%$ water ($35.94 \rightarrow 28.57$) savings across $2.2\times$ bursts, Zurich's carbon spike, Madrid's drought block, and Oregon's outage, with electricity cost rising modestly ($+8.63\%$ Normal, $+9.97\%$ Stress) as confidential EU/US jobs avoid unattested APAC nodes. Single-objective \texttt{A5\_carbon\_only} ($48.90$ C, $30.62$ W) and \texttt{A5\_water\_only} ($184.65$ C, $26.76$ W) confirm the objective tension. Under piecewise-constant 60-minute telemetry and 76 uncongested GPUs, \texttt{A3} and \texttt{A2} converge ($137.32$ vs.\ $137.37$ C; $\mathrm{MAE}_{\mathrm{queue}} = 0.0$~s), establishing an honest boundary condition where static telemetry suffices.
+Under Normal Borg traffic (Table~\ref{tab:ecotrust_results}), \texttt{A3} lowers carbon per 1,000 requests by 74.30\% and water by 20.68\% relative to \texttt{A1} with negligible change in $p_{95}$ latency. Under Stress faults (arrival bursts, Zurich's carbon jump, Madrid's drought block, and Oregon's outage), reductions hold at 74.93\% carbon and 20.49\% water, with modeled electricity cost increasing by 8.66\% (Normal) and 9.99\% (Stress) as confidential EU/US requests avoid unattested APAC nodes. Single-objective arms \texttt{A5c} and \texttt{A5w} illustrate the classic trade-off: optimizing one footprint degrades the other by 6.7\%--37.6\% relative to \texttt{A3}. When telemetry remains piecewise-constant over 60-minute blocks and 78 GPU slots prevent queueing ($\mathrm{MAE}_{\mathrm{queue}} = 0.0$~s), \texttt{A3} and \texttt{A2} converge within 0.04\%, defining an honest boundary condition where static telemetry suffices.
 
 \subsection{Digital-Twin Gains Across Borg and Alibaba Under Congestion}
-Tightening capacity to 23 GPU slots under interpolated sub-hourly ramps and 60-second telemetry polling (Table~\ref{tab:volatile_results} and Fig.~\ref{fig:volatile}) separates \texttt{A3\_ecotrust\_dt} sharply from \texttt{A2\_current\_policy} on both production traces ($\mathrm{df}=4$ paired $t$-tests):
+Under 23-GPU contention, sub-hourly interpolated ramps, and 60-second telemetry polling (Table~\ref{tab:volatile_results} and Fig.~\ref{fig:volatile}), \texttt{A3} separates decisively from \texttt{A2} on both traces ($\mathrm{df}=4$ paired $t$-tests):
 \begin{itemize}[leftmargin=*]
-    \item \textbf{Borg Congested Trace:} \texttt{A3} cuts mean queue wait by \textbf{92.26\%} ($4.66 \rightarrow 0.36$~s, $t=-34.11$, $p = 4.41 \times 10^{-6}$), lowers $p_{95}$ latency by \textbf{8.85\%} ($62.89 \rightarrow 57.33$~s, $p = 6.99 \times 10^{-5}$) and $p_{99}$ latency by \textbf{42.57\%} ($111.47 \rightarrow 64.02$~s, $p = 1.63 \times 10^{-4}$), raises SLO attainment by \textbf{+6.24~pp} ($86.31\% \rightarrow 92.55\%$, $p = 4.27 \times 10^{-7}$), and reduces carbon by \textbf{10.00\%} below \texttt{A2} ($228.84 \rightarrow 205.94$, $p = 1.44 \times 10^{-4}$, $-78.63\%$ vs.\ \texttt{A1}). Water rises $2.40\%$ over \texttt{A2} ($51.73 \rightarrow 52.97$, still $-17.59\%$ vs.\ \texttt{A1}), cost stays flat ($+0.21\%$), and $\mathrm{MAE}_{\mathrm{queue}}$ drops \textbf{98.16\%} ($4.59 \rightarrow 0.084$~s).
-    \item \textbf{Alibaba Congested Trace:} Alibaba's sharper multi-job bursts saturate all 23 GPUs ($768.08$~s queue wait in \texttt{A1}, $1,225.67$~s in policy-blind \texttt{A1b}). Relative to \texttt{A2}, \texttt{A3} slashes $\mathrm{MAE}_{\mathrm{queue}}$ by \textbf{95.08\%} ($62.07 \rightarrow 3.06$~s, $p = 1.35 \times 10^{-6}$), cuts mean queue wait by \textbf{14.13\%} ($419.81 \rightarrow 360.51$~s, $p = 1.13 \times 10^{-4}$), trims $p_{95}$ and $p_{99}$ latency ($1,833.34 \rightarrow 1,697.51$~s and $2,267.07 \rightarrow 2,167.21$~s), and boosts SLO attainment by \textbf{+18.60 percentage points} ($33.68\% \rightarrow 52.27\%$, $+55.23\%$ relative gain, $t=225.46$, $p = 2.32 \times 10^{-9}$). Distributing micro-bursts onto secondary attested sites trades $+3.57\%$ carbon ($569.59 \rightarrow 589.91$, still $-40.82\%$ below \texttt{A1}'s $996.78$) and $+0.43\%$ water ($-6.81\%$ below \texttt{A1}).
-    \item \textbf{Stale, Noisy, and Single-Objective Ablations:} Ten-step lag (\texttt{A4\_stale\_dt}) inflates $p_{99}$ latency to $218.70$~s on Borg and $5,104.40$~s on Alibaba ($20.51\%$ SLO). Forecast noise (\texttt{A4\_noisy\_dt}) preserves low queueing via live virtual slots yet degrades Borg carbon ($+7.03\%$) and water ($+2.63\%$). Single-metric \texttt{A5} arms overload favored clusters ($p_{99} = 7,166.62$--$9,509.05$~s on Alibaba).
+    \item \textbf{Borg Congested Trace:} Virtual-slot synchronization cuts $\mathrm{MAE}_{\mathrm{queue}}$ by \textbf{98.16\%} ($p = 4.20 \times 10^{-6}$) and mean queue wait by \textbf{92.26\%} ($t = -34.11$, $p = 4.41 \times 10^{-6}$). Tail latency drops \textbf{8.85\%} at $p_{95}$ ($p = 6.99 \times 10^{-5}$) and \textbf{42.57\%} at $p_{99}$ ($p = 1.63 \times 10^{-4}$), raising SLO attainment by \textbf{+6.24 percentage points} ($p = 4.27 \times 10^{-7}$) with zero violations. Carbon drops \textbf{10.00\%} below \texttt{A2} ($p = 1.44 \times 10^{-4}$, $-78.63\%$ vs.\ \texttt{A1}); spilling bursts onto secondary clean sites increases water by 2.40\% over \texttt{A2} (still $-17.59\%$ vs.\ \texttt{A1}) with virtually unchanged electricity cost ($+0.22\%$).
+    \item \textbf{Alibaba Congested Trace:} Sharper multi-job bursts saturate the 23-GPU pool under \texttt{A1} and policy-blind \texttt{A1b}. Relative to \texttt{A2}, \texttt{A3} reduces $\mathrm{MAE}_{\mathrm{queue}}$ by \textbf{95.08\%} ($p = 1.35 \times 10^{-6}$), cuts mean queue wait by \textbf{14.13\%} ($p = 1.13 \times 10^{-4}$), trims $p_{95}$ and $p_{99}$ latency by 7.41\% and 4.40\%, and lifts SLO attainment by \textbf{+18.60 percentage points} ($+55.23\%$ relative gain, $t = 225.46$, $p = 2.32 \times 10^{-9}$). Distributing bursts across secondary attested clusters adds 3.57\% carbon and 0.43\% water over \texttt{A2}, while still cutting carbon by 40.82\% and water by 6.81\% relative to \texttt{A1}.
+    \item \textbf{Stale, Noisy, and Single-Objective Ablations:} Ten-step telemetry lag (\texttt{A4s}) severely inflates $p_{99}$ latency on both Borg and Alibaba, collapsing Alibaba SLO attainment to 20.51\%. Forecast noise (\texttt{A4n}) maintains low queueing through live slot tracking yet degrades Borg carbon (+7.03\%) and water (+2.63\%), isolating the distinct roles of virtual state sync (tail latency) and trend accuracy (footprint efficiency). Single-metric \texttt{A5c} and \texttt{A5w} overload favored regions and drive severe Alibaba tail congestion.
 \end{itemize}
 
 \subsection{Automated Invariant and Reproducibility Verification}
@@ -421,7 +464,7 @@ Four scope boundaries apply to our findings:
 \section{Conclusion and Future Work}
 \label{sec:conclusion}
 
-We reproduced and audited the PPoPP~'25 WaterWise baseline across 23 runs and built EcoTrust-DT to schedule privacy-sensitive AI-agent workloads on federated cloud--edge GPUs. Our baseline audit quantified a 9.6\% directory-order shift, a CBC-versus-GLPK solver discrepancy, and an undocumented $35$-versus-$260$ node-capacity split on Alibaba traces. EcoTrust-DT pairs a fail-closed policy filter with a synchronized virtual Digital Twin, a normalized six-term \texttt{EcoScore}, and an append-only SHA-256 audit log. Across 160 paired runs spanning eight arms and both Borg and Alibaba traces, EcoTrust-DT eliminated all 4,866.6--6,256.8 baseline policy violations with 100\% audit verification in $\le 0.16$~ms per request. Under 23-GPU contention and 60-second polling, EcoTrust-DT reduced Borg queue wait by 92.26\%, $p_{99}$ latency by 42.57\%, and carbon by 10.00\% ($p < 2 \times 10^{-4}$), while lifting Alibaba SLO attainment by 18.60 percentage points ($p = 2.32 \times 10^{-9}$). Future work will integrate live sub-minute grid telemetry and hardware GPU enclave attestation.
+We reproduced and audited the PPoPP~'25 WaterWise baseline across 23 runs and built EcoTrust-DT to schedule privacy-sensitive AI-agent workloads on federated cloud--edge GPUs. Our baseline audit quantified a 9.6\% directory-order shift, a CBC-versus-GLPK solver discrepancy, and an undocumented 35-versus-260 node-capacity split on Alibaba traces. EcoTrust-DT pairs a fail-closed policy filter with a synchronized virtual Digital Twin, a normalized six-term \texttt{EcoScore}, and an append-only SHA-256 audit log. Across 160 paired runs spanning eight arms and both Borg and Alibaba traces, EcoTrust-DT eliminated all baseline policy violations (39\%--41\% of arrivals) with 100\% audit verification in 0.13--0.16~ms per request. Under 23-GPU contention and 60-second polling, EcoTrust-DT reduced Borg queue wait by 92.26\%, $p_{99}$ latency by 42.57\%, and carbon by 10.00\% ($p < 2 \times 10^{-4}$), while lifting Alibaba SLO attainment by 18.60 percentage points ($p = 2.32 \times 10^{-9}$). Future work will integrate live sub-minute grid telemetry and hardware GPU enclave attestation.
 
 %======================================================================
 \section*{Acknowledgment}

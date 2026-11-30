@@ -1,5 +1,5 @@
 """Run paired EcoTrust-DT experiments (A1-A5) across 5 seeds and 3 regimes:
-1. normal: piecewise-constant WaterWise hourly telemetry, 76 GPU slots
+1. normal: piecewise-constant WaterWise hourly telemetry, 78 GPU slots
 2. stress: normal + bursts, Zurich carbon spike, Madrid drought, Oregon outage, EU price surge
 3. volatile_congested: linearly interpolated real hourly CI/WI ramps, tight 23-GPU pool,
    60-second remote telemetry polling, and execution-midpoint environmental accounting.
