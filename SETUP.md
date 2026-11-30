@@ -33,11 +33,11 @@ python -m pip install -r requirements.txt
 *(Once `.venv` is activated, `python` points to `.venv/bin/python` on macOS/Linux as well as Windows; if running outside a virtual environment on macOS/Linux, substitute `python3` for `python`.)*
 
 ## 3. Verify Installation & Saved Artifacts
-Run the automated unit, invariant, and edge-case tests (`9` tests):
+Run the automated unit, invariant, and edge-case tests (`10` tests):
 ```bash
 python -m unittest discover -s tests -v
 ```
-You should see `Ran 9 tests ... OK`.
+You should see `Ran 10 tests ... OK`.
 
 Then run the end-to-end artifact and statistical validator:
 ```bash

@@ -67,18 +67,19 @@ def main() -> None:
         ww_sweep["total_carbon"] / 1000.0,
         "o-",
         color="#1f77b4",
-        label="Carbon ($\\times 10^3$)",
+        label="Carbon ($\\times 10^3$ gCO$_2$e)",
     )
     l2 = ax1_r.plot(
         ww_sweep["threshold"],
         ww_sweep["total_water"],
         "s--",
         color="#2ca02c",
-        label="Water (units)",
+        label="Water (L)",
     )
-    ax1.set_xlabel("Delay Tolerance Threshold")
-    ax1.set_ylabel("Total Carbon ($\\times 10^3$)", color="#1f77b4")
-    ax1_r.set_ylabel("Total Water", color="#2ca02c")
+    ax1.set_xticks([0.25, 0.50, 0.75, 1.00])
+    ax1.set_xlabel("Delay Tolerance Threshold ($\\theta$)")
+    ax1.set_ylabel("Total Carbon ($\\times 10^3$ gCO$_2$e)", color="#1f77b4")
+    ax1_r.set_ylabel("Total Water (L)", color="#2ca02c")
     ax1.set_title("(a) WaterWise Delay-Threshold Sweep (Borg)")
     ax1.grid(True, linestyle=":", alpha=0.5)
     lines = l1 + l2
@@ -88,10 +89,10 @@ def main() -> None:
     groups = [
         ("Borg\nBase", bdf[(bdf["trace"] == "borg") & (bdf["optimizer"] == "base") & (bdf["trace_order"] == "os_listdir")]),
         ("Borg\nWW", bdf[(bdf["trace"] == "borg") & (bdf["optimizer"] == "waterwise") & (bdf["threshold"] == 0.5) & (bdf["trace_order"] == "os_listdir")]),
-        ("Alib.\nBase(35)", bdf[(bdf["trace"] == "alibaba") & (bdf["optimizer"] == "base") & (bdf["node_capacity"] == 35)]),
-        ("Alib.\nWW(35)", bdf[(bdf["trace"] == "alibaba") & (bdf["optimizer"] == "waterwise") & (bdf["node_capacity"] == 35)]),
-        ("Alib.\nBase(260)", bdf[(bdf["trace"] == "alibaba") & (bdf["optimizer"] == "base") & (bdf["node_capacity"] == 260)]),
-        ("Alib.\nWW(260)", bdf[(bdf["trace"] == "alibaba") & (bdf["optimizer"] == "waterwise") & (bdf["node_capacity"] == 260)]),
+        ("Ali-35\nBase", bdf[(bdf["trace"] == "alibaba") & (bdf["optimizer"] == "base") & (bdf["node_capacity"] == 35)]),
+        ("Ali-35\nWW", bdf[(bdf["trace"] == "alibaba") & (bdf["optimizer"] == "waterwise") & (bdf["node_capacity"] == 35)]),
+        ("Ali-260\nBase", bdf[(bdf["trace"] == "alibaba") & (bdf["optimizer"] == "base") & (bdf["node_capacity"] == 260)]),
+        ("Ali-260\nWW", bdf[(bdf["trace"] == "alibaba") & (bdf["optimizer"] == "waterwise") & (bdf["node_capacity"] == 260)]),
     ]
     x = np.arange(len(groups))
     c_means = [g[1]["carbon_per_job"].mean() for g in groups]
@@ -105,8 +106,8 @@ def main() -> None:
         width=0.58,
     )
     ax2.set_xticks(x)
-    ax2.set_xticklabels([g[0] for g in groups], fontsize=6.9)
-    ax2.set_ylabel("Carbon per Completed Job")
+    ax2.set_xticklabels([g[0] for g in groups], fontsize=7.2)
+    ax2.set_ylabel("Carbon per Job (gCO$_2$e/job)")
     ax2.set_title("(b) Borg & Alibaba (cap=35 vs. cap=260)")
     ax2.grid(True, axis="y", linestyle=":", alpha=0.5)
 
@@ -141,8 +142,8 @@ def main() -> None:
             color=colors[idx % len(colors)],
             label=FULL_ARM[arm],
         )
-    ax.set_xlabel("Carbon per 1,000 Requests")
-    ax.set_ylabel("Water per 1,000 Requests")
+    ax.set_xlabel("Carbon (gCO$_2$e / 1k Req.)")
+    ax.set_ylabel("Water (L / 1k Req.)")
     ax.set_ylim(48.5, 57.5)
     ax.set_title("(a) Policy-Safe Frontier (Borg Congested)")
     ax.grid(True, linestyle=":", alpha=0.5)
@@ -162,7 +163,7 @@ def main() -> None:
     ax.bar(x + 1.5 * w, ac_m, w, label="Congested (Alibaba)", color="#9467bd")
     ax.set_xticks(x)
     ax.set_xticklabels([SHORT_ARM[a] for a in arms_order])
-    ax.set_ylabel("Carbon per 1,000 Requests")
+    ax.set_ylabel("Carbon (gCO$_2$e / 1k Req.)")
     ax.set_ylim(0, 1140)
     ax.set_title("(b) Carbon Across Borg & Alibaba Regimes")
     ax.grid(True, axis="y", linestyle=":", alpha=0.5)
