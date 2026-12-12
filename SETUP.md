@@ -1,6 +1,6 @@
 # Setup Guide — EcoTrust-DT
 
-This guide explains how to set up the Python environment, install dependencies, and compile the IEEE manuscript locally or on Overleaf.
+This guide explains how to set up the Python environment, install dependencies, and verify all experimental artifacts across Windows, macOS, and Linux.
 
 ## 1. Prerequisites
 - **Operating Systems:** Windows 10/11, macOS (Apple Silicon `M1`–`M4` and Intel), and Linux (`x86_64` / `aarch64`)
@@ -44,15 +44,7 @@ Then run the end-to-end artifact and statistical validator:
 python experiments/validate_results.py
 ```
 
-## 4. Compile the IEEE Manuscript (`main.tex`)
-- **Overleaf (Recommended):** Upload `main.tex` and the four figure PDFs from `results/figures/` (`fig1_waterwise_baseline.pdf`, `fig2_ecotrust_pareto.pdf`, `fig3_policy_and_overhead.pdf`, `fig4_volatile_congested.pdf`), then compile with **Normal** mode (not Fast/Draft).
-- **Local TeX Live / MiKTeX:**
-  ```bash
-  pdflatex main.tex
-  pdflatex main.tex
-  ```
-
-## 5. Cross-Platform & Apple Silicon Notes (`baseline/waterwise/`)
+## 4. Cross-Platform & Apple Silicon Notes (`baseline/waterwise/`)
 - **EcoTrust-DT (`src/ecotrust_dt/`, `tests/`, `run_ecotrust_experiments.py`, `generate_figures.py`, `validate_results.py`)** is pure Python/NumPy/SciPy and runs natively with identical deterministic outputs across **Windows, macOS (Intel & Apple Silicon), and Linux**.
 - **`baseline/waterwise/`** contains the unmodified `PPoPP25_WaterWise` artifact (`Apache-2.0`), which uses `PuLP`'s bundled CBC MILP solver (`PULP_CBC_CMD`). On Apple Silicon Macs (`arm64`), if Rosetta 2 is not installed (`softwareupdate --install-rosetta`), install native ARM64 CBC via Homebrew (`brew install coin-or-tools/coinor/cbc`) so `PuLP` finds `cbc` on `PATH`.
 - `baseline/waterwise/data/transfer.json` is loaded relative to `baseline/waterwise/`. When running `baseline/waterwise/main.py` directly, execute it from inside `baseline/waterwise/` (or use `experiments/reproduce_waterwise.py`, which handles working directories automatically on all OSes).

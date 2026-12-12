@@ -20,11 +20,15 @@ venv/
 Thumbs.db
 .vscode/
 
-# Course instructions / local PDFs (do not push)
+# Local working drafts & scratch directories
+DT__Copy/
+new.tex
+my.txt
 cloud.md
-cloud.docx
-G32_*.pdf
+*.docx
+*.md.bak
 
 # Large raw simulation JSON dumps (summaries & figures are tracked)
 results/baseline_raw/
 results/baseline_test/
+results/demo_run/
