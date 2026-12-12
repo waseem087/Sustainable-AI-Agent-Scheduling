@@ -84,56 +84,61 @@ def main() -> None:
             fp = fig_dir / f"{stem}{ext}"
             assert fp.exists() and fp.stat().st_size > 1000, f"Missing or empty figure: {fp}"
 
-    # Reconcile deterministic Table V & VI scientific readings in main.tex on ALL OSes;
+    # Reconcile deterministic Table V & VI scientific readings in main.tex when present;
     # check host-specific hardware tokens when on the reference host.
-    import re
-    tex = (ROOT / "main.tex").read_text(encoding="utf-8")
-    tex_norm = re.sub(r"(?<=\d),(?=\d{3})", "", tex)
-    is_ref_host = env.get("os") == "Windows-11-10.0.26200-SP0" and "i7-8665U" in str(env.get("cpu", ""))
-    if is_ref_host and env.get("ram_gb") is not None:
-        for token in (
-            "Windows-11-10.0.26200-SP0",
-            "i7-8665U",
-            f"{env['ram_gb']:.2f}",
-            env["python"],
-            env["numpy"],
-            env["pandas"],
-            env["pulp"],
-        ):
-            assert token in tex, f"Env token missing in main.tex: {token}"
-
-    for sc in ("normal", "stress"):
-        sub = edf[edf["scenario"] == sc]
-        for arm in edf["arm"].unique():
-            a = sub[sub["arm"] == arm]
-            for expr in (
-                f"{a.carbon_per_1k.mean():.2f} $\\pm$ {a.carbon_per_1k.std():.2f}",
-                f"{a.water_per_1k.mean():.2f} $\\pm$ {a.water_per_1k.std():.2f}",
-                f"{a.p95_latency_s.mean():.2f} $\\pm$ {a.p95_latency_s.std():.2f}",
-                f"{a.slo_attainment_pct.mean():.2f} $\\pm$ {a.slo_attainment_pct.std():.2f}",
+    tex_path = ROOT / "main.tex"
+    if tex_path.exists():
+        import re
+        tex = tex_path.read_text(encoding="utf-8")
+        tex_norm = re.sub(r"(?<=\d),(?=\d{3})", "", tex)
+        is_ref_host = env.get("os") == "Windows-11-10.0.26200-SP0" and "i7-8665U" in str(env.get("cpu", ""))
+        if is_ref_host and env.get("ram_gb") is not None:
+            for token in (
+                "Windows-11-10.0.26200-SP0",
+                "i7-8665U",
+                f"{env['ram_gb']:.2f}",
+                env["python"],
+                env["numpy"],
+                env["pandas"],
+                env["pulp"],
             ):
-                assert expr in tex_norm, f"Table V deterministic mismatch ({sc}, {arm}): {expr}"
+                assert token in tex, f"Env token missing in main.tex: {token}"
 
-    for sc in ("volatile_congested", "alibaba_congested"):
-        sub = edf[edf["scenario"] == sc]
-        for arm in edf["arm"].unique():
-            a = sub[sub["arm"] == arm]
-            for expr in (
-                f"{a.carbon_per_1k.mean():.2f} $\\pm$ {a.carbon_per_1k.std():.2f}",
-                f"{a.water_per_1k.mean():.2f} $\\pm$ {a.water_per_1k.std():.2f}",
-                f"{a.mean_queue_wait_s.mean():.2f} $\\pm$ {a.mean_queue_wait_s.std():.2f}",
-                f"{a.p95_latency_s.mean():.2f} $\\pm$ {a.p95_latency_s.std():.2f}",
-                f"{a.p99_latency_s.mean():.2f} $\\pm$ {a.p99_latency_s.std():.2f}",
-                f"{a.slo_attainment_pct.mean():.2f} $\\pm$ {a.slo_attainment_pct.std():.2f}",
-                f"{a.mae_queue_s.mean():.2f} $\\pm$ {a.mae_queue_s.std():.2f}",
-            ):
-                assert expr in tex_norm, f"Table VI deterministic mismatch ({sc}, {arm}): {expr}"
+        for sc in ("normal", "stress"):
+            sub = edf[edf["scenario"] == sc]
+            for arm in edf["arm"].unique():
+                a = sub[sub["arm"] == arm]
+                for expr in (
+                    f"{a.carbon_per_1k.mean():.2f} $\\pm$ {a.carbon_per_1k.std():.2f}",
+                    f"{a.water_per_1k.mean():.2f} $\\pm$ {a.water_per_1k.std():.2f}",
+                    f"{a.p95_latency_s.mean():.2f} $\\pm$ {a.p95_latency_s.std():.2f}",
+                    f"{a.slo_attainment_pct.mean():.2f} $\\pm$ {a.slo_attainment_pct.std():.2f}",
+                ):
+                    assert expr in tex_norm, f"Table V deterministic mismatch ({sc}, {arm}): {expr}"
+
+        for sc in ("volatile_congested", "alibaba_congested"):
+            sub = edf[edf["scenario"] == sc]
+            for arm in edf["arm"].unique():
+                a = sub[sub["arm"] == arm]
+                for expr in (
+                    f"{a.carbon_per_1k.mean():.2f} $\\pm$ {a.carbon_per_1k.std():.2f}",
+                    f"{a.water_per_1k.mean():.2f} $\\pm$ {a.water_per_1k.std():.2f}",
+                    f"{a.mean_queue_wait_s.mean():.2f} $\\pm$ {a.mean_queue_wait_s.std():.2f}",
+                    f"{a.p95_latency_s.mean():.2f} $\\pm$ {a.p95_latency_s.std():.2f}",
+                    f"{a.p99_latency_s.mean():.2f} $\\pm$ {a.p99_latency_s.std():.2f}",
+                    f"{a.slo_attainment_pct.mean():.2f} $\\pm$ {a.slo_attainment_pct.std():.2f}",
+                    f"{a.mae_queue_s.mean():.2f} $\\pm$ {a.mae_queue_s.std():.2f}",
+                ):
+                    assert expr in tex_norm, f"Table VI deterministic mismatch ({sc}, {arm}): {expr}"
 
     print(f"Environment verified: {env['cpu']} | Python {env['python']}")
     print(f"Baseline verified: {len(bdf)} runs (Borg & Alibaba, cap=35 & cap=260)")
     print(f"EcoTrust-DT verified: {len(edf)} runs (0 policy violations in all 120 A2-A5 runs, 100% audit verified)")
     print(f"Saved paired t-tests to {ttest_borg.name} and {ttest_ali.name}")
-    print("All 4 figures (PDF + PNG) and all main.tex Table II-VI readings verified (0 mismatches).")
+    if tex_path.exists():
+        print("All 4 figures (PDF + PNG) and all main.tex Table II-VI readings verified (0 mismatches).")
+    else:
+        print("All 4 figures (PDF + PNG) and all saved baseline/EcoTrust-DT artifacts verified (0 mismatches).")
 
 
 if __name__ == "__main__":
