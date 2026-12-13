@@ -30,9 +30,9 @@ def _save_both(fig: plt.Figure, stem: str) -> None:
 
 def _build_architecture_figure() -> None:
     """Render clean, full-width two-column planar EcoTrust architecture diagram (PDF Type-42 + 300-DPI PNG)."""
-    fig, ax = plt.subplots(figsize=(7.15, 2.68))
-    ax.set_xlim(-0.05, 10.05)
-    ax.set_ylim(0.05, 4.52)
+    fig, ax = plt.subplots(figsize=(7.35, 2.92))
+    ax.set_xlim(-0.44, 10.20)
+    ax.set_ylim(-0.22, 4.92)
     ax.axis("off")
 
     def draw_box(
@@ -66,97 +66,97 @@ def _build_architecture_figure() -> None:
         )
         ax.add_patch(arr)
 
-    # Top row (y = 2.90 .. 4.05, h = 1.15)
+    # Top row (y = 3.04 .. 4.17, h = 1.13)
     # 1. TL: AI Request r
     draw_box(
-        0.15, 2.90, 2.65, 1.15,
+        0.18, 3.04, 2.62, 1.13,
         "1. AI-Agent Request $r$",
         "VRAM $m_r$, deadline $\\mathrm{SLO}_r$, est. $\\hat{T}_r$\nTier $d_r$, zones $R_r$, TEE flag $\\tau_r$",
         fc="#f3f4f6", ec="#4b5563",
     )
     # 2. TC: Two-Stage Fail-Closed Policy Gate
     draw_box(
-        3.50, 2.90, 3.00, 1.15,
+        3.56, 3.04, 2.98, 1.13,
         "2. Fail-Closed Policy Gate",
         "$S_1(r): H(i,r) \\wedge G(i,r) \\wedge \\mathrm{SLO}(i,r)$\nIf $S_1=\\emptyset$, relax $\\mathrm{SLO}$ only $\\rightarrow S_2(r)$",
         fc="#eef2ff", ec="#3730a3", title_color="#1e1b4b",
     )
     # 3. TR: Scale-Invariant EcoScore
     draw_box(
-        7.20, 2.90, 2.65, 1.15,
+        7.30, 3.04, 2.62, 1.13,
         "3. Scale-Invariant Score",
         "Fixed $(C_{\\max}, W_{\\max}, P_{\\max})$, $\\tilde{L}_{i,r}$\n$i^* = \\arg\\min_{S(r)}\\, \\mathrm{EcoScore}_{i,r}$",
         fc="#ecfdf5", ec="#047857", title_color="#064e3b",
     )
 
-    # Bottom row (y = 0.72 .. 1.87, h = 1.15)
+    # Bottom row (y = 0.70 .. 1.83, h = 1.13)
     # 4. BL: Decoupled State Synchronizer T
     draw_box(
-        0.15, 0.72, 2.65, 1.15,
+        0.18, 0.70, 2.62, 1.13,
         "State Synchronizer $\\mathcal{T}$",
         "Local est. slots $\\{\\hat{t}_{i,k}\\}$ (no true $T_r$)\nMidpoint $\\Delta t_{i,r}$; 60 s poll + drought push",
         fc="#fffbeb", ec="#b45309", title_color="#78350f",
     )
     # 5. BC: Keyed HMAC-SHA256 Audit Log
     draw_box(
-        3.50, 0.72, 3.00, 1.15,
+        3.56, 0.70, 2.98, 1.13,
         "5. Keyed HMAC-SHA256 Log",
         "$\\mathrm{HMAC}_K(r_{\\mathrm{id}})[:16]$ + $\\mathrm{prev\\_hash}$\nChained JSONL + batched $\\mathrm{fsync}$",
         fc="#fdf4ff", ec="#86198f", title_color="#581c87",
     )
     # 6. BR: GPU Cluster Dispatch & Execution
     draw_box(
-        7.20, 0.72, 2.65, 1.15,
+        7.30, 0.70, 2.62, 1.13,
         "4. GPU Dispatch ($i^*$)",
         "Advance $\\mathcal{T}$ slot by $\\hat{T}_r$ (online)\nExecute on site $i^*$ with true $T_r$",
         fc="#eff6ff", ec="#1d4ed8", title_color="#1e3a8a",
     )
 
-    # Planar, non-crossing arrows & labels (sized cleanly for 0.76\textwidth two-column IEEE display)
+    # Planar, non-crossing arrows & labels with generous clearance around all blocks
     # (a) Request -> Fail-Closed Gate
-    draw_arrow((2.82, 3.48), (3.48, 3.48), color="#374151", lw=1.35)
+    draw_arrow((2.84, 3.60), (3.52, 3.60), color="#374151", lw=1.35)
 
     # (b) Fail-Closed Gate -> Scale-Invariant EcoScore (when S(r) != empty)
-    draw_arrow((6.52, 3.48), (7.18, 3.48), color="#047857", lw=1.4)
-    ax.text(6.85, 3.66, "$S(r)\\neq\\emptyset$", ha="center", va="bottom", fontsize=7.9, fontweight="bold", color="#047857")
+    draw_arrow((6.58, 3.60), (7.26, 3.60), color="#047857", lw=1.4)
+    ax.text(6.92, 3.79, "$S(r)\\neq\\emptyset$", ha="center", va="bottom", fontsize=7.9, fontweight="bold", color="#047857")
 
     # (c) Scale-Invariant EcoScore -> GPU Dispatch
-    draw_arrow((8.52, 2.88), (8.52, 1.90), color="#1d4ed8", lw=1.4)
-    ax.text(8.66, 2.39, "Best site $i^*$", ha="left", va="center", fontsize=7.9, fontweight="bold", color="#1d4ed8")
+    draw_arrow((8.61, 3.00), (8.61, 1.87), color="#1d4ed8", lw=1.4)
+    ax.text(8.76, 2.44, "Best site $i^*$", ha="left", va="center", fontsize=7.9, fontweight="bold", color="#1d4ed8")
 
     # (d) Fail-Closed Gate -> Keyed HMAC Audit Log (Fail-Closed Reject when S2(r) == empty)
-    draw_arrow((5.00, 2.88), (5.00, 1.90), color="#b91c1c", ls="--", lw=1.35)
+    draw_arrow((5.05, 3.00), (5.05, 1.87), color="#b91c1c", ls="--", lw=1.35)
     rej_badge = FancyBboxPatch(
-        (3.80, 2.21), 2.40, 0.36,
+        (3.85, 2.25), 2.40, 0.37,
         boxstyle="round,pad=0.02,rounding_size=0.08",
         facecolor="#fef2f2", edgecolor="#b91c1c", linewidth=1.0, linestyle="--", zorder=6,
     )
     ax.add_patch(rej_badge)
-    ax.text(5.00, 2.39, "$S_2(r)=\\emptyset$: Fail-Closed Reject", ha="center", va="center", fontsize=7.5, fontweight="bold", color="#991b1b", zorder=7)
+    ax.text(5.05, 2.435, "$S_2(r)=\\emptyset$: Fail-Closed Reject", ha="center", va="center", fontsize=7.5, fontweight="bold", color="#991b1b", zorder=7)
 
     # (e) GPU Dispatch -> Keyed HMAC Audit Log (Admitted placement record)
-    draw_arrow((7.18, 1.30), (6.52, 1.30), color="#86198f", lw=1.35)
-    ax.text(6.85, 1.47, "Log $i^*$", ha="center", va="bottom", fontsize=7.7, color="#6b21a8", fontweight="bold")
+    draw_arrow((7.26, 1.27), (6.58, 1.27), color="#86198f", lw=1.35)
+    ax.text(6.92, 1.45, "Log $i^*$", ha="center", va="bottom", fontsize=7.7, color="#6b21a8", fontweight="bold")
 
-    # (f) State Synchronizer T -> Gate & EcoScore (pure orthogonal Manhattan routing, zero overlaps)
-    ax.plot([1.48, 1.48, 3.14, 3.14, 3.44], [1.89, 2.39, 2.39, 3.12, 3.12], color="#b45309", lw=1.3, zorder=2)
-    draw_arrow((3.32, 3.12), (3.49, 3.12), color="#b45309", lw=1.3)
+    # (f) State Synchronizer T -> Gate (pure orthogonal Manhattan routing, generous clearance)
+    ax.plot([1.49, 1.49, 3.18, 3.18, 3.50], [1.87, 2.44, 2.44, 3.24, 3.24], color="#b45309", lw=1.3, zorder=2)
+    draw_arrow((3.36, 3.24), (3.52, 3.24), color="#b45309", lw=1.3)
     ax.text(
-        2.30, 2.46, "$\\hat{q}_i$, live $G(i,r)$",
+        2.33, 2.52, "$\\hat{q}_i$, live $G(i,r)$",
         ha="center", va="bottom", fontsize=7.7, color="#92400e", fontweight="bold",
     )
 
-    # T -> EcoScore (clean top rail above Gate at y = 4.30 for projected CI, WI, R)
-    ax.plot([0.15, 0.02, 0.02, 8.52, 8.52], [1.30, 1.30, 4.29, 4.29, 4.07], color="#b45309", lw=1.2, ls="-.", zorder=2)
-    draw_arrow((8.52, 4.18), (8.52, 4.06), color="#b45309", lw=1.2)
-    ax.text(5.00, 4.33, "Midpoint projections $(\\widehat{\\mathrm{CI}}_i, \\widehat{\\mathrm{WI}}_i, \\hat{q}_i, \\hat{p}_i, \\hat{R}_i)$ from $\\mathcal{T}$", ha="center", va="bottom", fontsize=7.8, color="#92400e", fontweight="bold")
+    # T -> EcoScore (spacious outer dash-dot top rail at x = -0.26, y = 4.56)
+    ax.plot([0.14, -0.26, -0.26, 8.61, 8.61], [1.27, 1.27, 4.56, 4.56, 4.21], color="#b45309", lw=1.25, ls="-.", zorder=2)
+    draw_arrow((8.61, 4.35), (8.61, 4.21), color="#b45309", lw=1.25)
+    ax.text(5.05, 4.64, "Midpoint projections $(\\widehat{\\mathrm{CI}}_i, \\widehat{\\mathrm{WI}}_i, \\hat{q}_i, \\hat{p}_i, \\hat{R}_i)$ from $\\mathcal{T}$", ha="center", va="bottom", fontsize=7.8, color="#92400e", fontweight="bold")
 
-    # (g) Bottom feedback rail: GPU Dispatch -> State Synchronizer T (est. T_hat slot advance + MAE feedback)
-    ax.plot([8.52, 8.52, 1.48, 1.48], [0.70, 0.22, 0.22, 0.68], color="#1d4ed8", lw=1.25, ls=":", zorder=2)
-    draw_arrow((1.48, 0.56), (1.48, 0.71), color="#1d4ed8", lw=1.25)
-    ax.text(5.00, 0.26, "Advance local slot by $\\hat{T}_r$ (non-clairvoyant) + record $(C, W, q)$ MAE feedback", ha="center", va="bottom", fontsize=7.8, color="#1e3a8a", fontweight="bold")
+    # (g) Spacious bottom dotted feedback rail: GPU Dispatch -> State Synchronizer T (y = 0.24, label cleanly below)
+    ax.plot([8.61, 8.61, 1.49, 1.49], [0.66, 0.24, 0.24, 0.62], color="#1d4ed8", lw=1.3, ls=":", zorder=2)
+    draw_arrow((1.49, 0.48), (1.49, 0.66), color="#1d4ed8", lw=1.3)
+    ax.text(5.05, 0.14, "Advance local slot by $\\hat{T}_r$ (non-clairvoyant) + record $(C, W, q)$ MAE feedback", ha="center", va="top", fontsize=7.8, color="#1e3a8a", fontweight="bold")
 
-    plt.tight_layout(pad=0.15)
+    plt.tight_layout(pad=0.18)
     _save_both(fig, "fig0_ecotrust_architecture")
 
 
