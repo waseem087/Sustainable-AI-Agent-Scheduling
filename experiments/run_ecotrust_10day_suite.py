@@ -225,11 +225,12 @@ def generate_day_workload(
     scenario: ScenarioName,
     duration_noise_std: float = 0.25,
     weight_override: Tuple[float, float, float, float, float] | None = None,
+    dc_weights_override: Tuple[float, float, float, float] | None = None,
 ) -> list[AIRequest]:
     rng = random.Random(seed * 100 + day_idx)
     reqs: list[AIRequest] = []
     data_classes = [DataClass.PUBLIC, DataClass.INTERNAL, DataClass.CONFIDENTIAL, DataClass.RESTRICTED]
-    dc_weights = [0.35, 0.30, 0.25, 0.10]
+    dc_weights = list(dc_weights_override) if dc_weights_override is not None else [0.35, 0.30, 0.25, 0.10]
     src_regions = ["eu", "us", "apac"]
     src_weights = [0.45, 0.35, 0.20]
 

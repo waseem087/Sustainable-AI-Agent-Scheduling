@@ -10,7 +10,8 @@ Source package, test suite, and benchmark runners for **EcoTrust** (fail-closed 
 - `src/ecotrust_dt/` — Core library (`HardPolicyFilter`, `StateSynchronizer` / `LightweightDigitalTwin`, `EcoTrustScheduler`, `ConstrainedMILPOracle`, `HashChainedAuditLog`).
 - `experiments/` — Benchmark drivers, plotting script, and artifact checker:
   - `reproduce_waterwise.py` (23-run `PPoPP25_WaterWise` baseline audit)
-  - `run_ecotrust_10day_suite.py` (1,080-run 10-day Borg + Alibaba + MILP-oracle suite + sensitivity sweeps)
+  - `run_ecotrust_10day_suite.py` (1,080-run 10-day Borg + Alibaba + per-minute MILP-oracle suite + sensitivity sweeps)
+  - `run_privacy_sensitivity_v2.py` (90-run 10-day Borg privacy-tier mix sensitivity sweep)
   - `generate_figures_v2.py` (TrueType vector PDF + PNG figure builder)
   - `validate_results_v2.py` (CSV invariant + Table IV cell reconciler)
 - `tests/test_ecotrust_dt.py` — 22 automated unit, non-clairvoyance, MILP-parity, drought-drift, and HMAC-chain tests.
@@ -27,15 +28,19 @@ Source package, test suite, and benchmark runners for **EcoTrust** (fail-closed 
    ```bash
    python experiments/validate_results_v2.py
    ```
-3. **Regenerate all 4 vector PDF/PNG figures (~3 s):**
+3. **Regenerate all 5 vector PDF/PNG figures (~3 s):**
    ```bash
    python experiments/generate_figures_v2.py
    ```
-4. **Execute full 1,080-run 10-day multi-trace + Constrained-MILP Oracle suite (~18 min on 6 workers):**
+4. **Execute full 1,080-run 10-day multi-trace + Per-Minute Constrained-MILP Oracle suite (~18 min on 6 workers):**
    ```bash
    python experiments/run_ecotrust_10day_suite.py
    ```
-5. **Reproduce 23-run WaterWise baseline audit:**
+5. **Execute 90-run 10-day privacy-tier mix sensitivity sweep (~2 min):**
+   ```bash
+   python experiments/run_privacy_sensitivity_v2.py
+   ```
+6. **Reproduce 23-run WaterWise baseline audit:**
    ```bash
    python experiments/reproduce_waterwise.py
    ```

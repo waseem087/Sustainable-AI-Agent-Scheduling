@@ -20,9 +20,10 @@ def main() -> None:
     w_path = V2_DIR / "wilcoxon_holm_stats.csv"
     d_path = V2_DIR / "sensitivity_duration.csv"
     wt_path = V2_DIR / "sensitivity_weights.csv"
+    pm_path = V2_DIR / "sensitivity_privacy_mix.csv"
     io_path = V2_DIR / "audit_io_overhead.csv"
 
-    for p in (b_path, r_path, s_path, w_path, d_path, wt_path, io_path):
+    for p in (b_path, r_path, s_path, w_path, d_path, wt_path, pm_path, io_path):
         if not p.exists():
             sys.exit(f"MISSING artifact: {p}")
 
@@ -31,6 +32,7 @@ def main() -> None:
     wdf = pd.read_csv(w_path)
     ddf = pd.read_csv(d_path)
     wtdf = pd.read_csv(wt_path)
+    pmdf = pd.read_csv(pm_path)
     iodf = pd.read_csv(io_path)
 
     assert len(bdf) == 23, f"Expected 23 WaterWise baseline runs, got {len(bdf)}"
@@ -52,6 +54,12 @@ def main() -> None:
     assert (df["hardware_oom"] == 0).all(), "Hardware GPU OOM should be zero across all hardware-fit arms!"
     assert (df["audit_verified"] == True).all(), "Audit chain verification failed!"  # noqa: E712
 
+    assert len(pmdf) == 90, f"Expected 90 privacy-mix runs, got {len(pmdf)}"
+    pm_safe = pmdf[pmdf["arm"].isin(["A3_ecotrust_dt", "B1_pol_local_count"])]
+    assert (pm_safe["policy_violations"] == 0).all(), "Privacy-mix governance invariant breached!"
+    assert (pmdf["hardware_oom"] == 0).all(), "Privacy-mix hardware OOM detected!"
+    assert (pmdf["audit_verified"] == True).all(), "Privacy-mix audit verification failed!"  # noqa: E712
+
     for stem in (
         "fig0_ecotrust_architecture",
         "fig1_waterwise_baseline",
@@ -67,8 +75,8 @@ def main() -> None:
     print(f"10-day multi-trace suite verified: {len(df)} total runs across {df['scenario'].nunique()} scenarios")
     print(f"Synchronous policy-safe arms verified: {len(sync_runs)} runs with 0 governance violations, 0 OOMs, 100% HMAC-SHA256 audit integrity")
     print(f"Statistical table verified: {len(wdf)} Holm-Bonferroni Wilcoxon comparisons")
-    print(f"Sensitivity sweeps verified: {len(ddf)} duration-noise runs, {len(wtdf)} weight-profile runs, {len(iodf)} audit I/O benchmarks")
-    print("All 4 redesigned PDF+PNG figures verified.")
+    print(f"Sensitivity sweeps verified: {len(ddf)} duration-noise runs, {len(wtdf)} weight-profile runs, {len(pmdf)} privacy-mix runs, {len(iodf)} audit I/O benchmarks")
+    print("All 5 redesigned PDF+PNG figures verified.")
 
     tex_path = (ROOT / "main.tex") if (ROOT / "main.tex").exists() else (ROOT.parent / "main.tex")
     if tex_path.exists():
