@@ -20,7 +20,8 @@ venv/
 Thumbs.db
 .vscode/
 
-# Local working drafts & scratch directories
+# Local working drafts & scratch directories (keep manuscript out of public GitHub prior to Turnitin/publication)
+main.tex
 DT__Copy/
 new.tex
 my.txt

@@ -1,4 +1,4 @@
-# Setup Guide — EcoTrust-DT
+# Setup Guide — EcoTrust
 
 This guide explains how to set up the Python environment, install dependencies, and verify all experimental artifacts across Windows, macOS, and Linux.
 
@@ -33,18 +33,18 @@ python -m pip install -r requirements.txt
 *(Once `.venv` is activated, `python` points to `.venv/bin/python` on macOS/Linux as well as Windows; if running outside a virtual environment on macOS/Linux, substitute `python3` for `python`.)*
 
 ## 3. Verify Installation & Saved Artifacts
-Run the automated unit, invariant, and edge-case tests (`10` tests):
+Run the automated unit, invariant, and edge-case tests (`22` tests):
 ```bash
 python -m unittest discover -s tests -v
 ```
-You should see `Ran 10 tests ... OK`.
+You should see `Ran 22 tests ... OK`.
 
 Then run the end-to-end artifact and statistical validator:
 ```bash
-python experiments/validate_results.py
+python experiments/validate_results_v2.py
 ```
 
 ## 4. Cross-Platform & Apple Silicon Notes (`baseline/waterwise/`)
-- **EcoTrust-DT (`src/ecotrust_dt/`, `tests/`, `run_ecotrust_experiments.py`, `generate_figures.py`, `validate_results.py`)** is pure Python/NumPy/SciPy and runs natively with identical deterministic outputs across **Windows, macOS (Intel & Apple Silicon), and Linux**.
+- **EcoTrust (`src/ecotrust_dt/`, `tests/`, `run_ecotrust_10day_suite.py`, `generate_figures_v2.py`, `validate_results_v2.py`)** is pure Python/NumPy/SciPy and runs natively with identical deterministic outputs across **Windows, macOS (Intel & Apple Silicon), and Linux**.
 - **`baseline/waterwise/`** contains the unmodified `PPoPP25_WaterWise` artifact (`Apache-2.0`), which uses `PuLP`'s bundled CBC MILP solver (`PULP_CBC_CMD`). On Apple Silicon Macs (`arm64`), if Rosetta 2 is not installed (`softwareupdate --install-rosetta`), install native ARM64 CBC via Homebrew (`brew install coin-or-tools/coinor/cbc`) so `PuLP` finds `cbc` on `PATH`.
 - `baseline/waterwise/data/transfer.json` is loaded relative to `baseline/waterwise/`. When running `baseline/waterwise/main.py` directly, execute it from inside `baseline/waterwise/` (or use `experiments/reproduce_waterwise.py`, which handles working directories automatically on all OSes).

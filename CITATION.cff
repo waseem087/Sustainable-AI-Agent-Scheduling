@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-title: "EcoTrust-DT: Digital Sustainability for Cloud-Edge AI-Agent Workloads via Policy-Enforced Carbon-Water Scheduling and Digital-Twin Lookahead"
+title: "EcoTrust: Fail-Closed Digital-Sustainability Cloud Scheduling for Carbon-Water AI Agents"
 message: "If you use this software or experimental artifact, please cite it using the metadata below."
 type: software
 license: Apache-2.0
@@ -23,6 +23,6 @@ keywords:
   - cloud-edge computing
   - confidential computing
   - digital sustainability
-  - digital twin
-  - policy enforcement
+  - constrained MILP
+  - fail-closed policy enforcement
   - water-aware scheduling

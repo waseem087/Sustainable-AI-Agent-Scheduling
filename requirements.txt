@@ -5,3 +5,4 @@ matplotlib>=3.7.5
 scipy>=1.11.0
 fire>=0.7.0
 tqdm>=4.67.1
+pytest>=7.4.0

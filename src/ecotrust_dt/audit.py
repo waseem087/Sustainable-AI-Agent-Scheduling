@@ -1,12 +1,16 @@
-"""Tamper-evident SHA-256 hash-chained audit log for scheduling decisions."""
+"""Tamper-evident keyed HMAC-SHA256 pseudonymized hash-chained audit log."""
 
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
+import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, IO, List, Literal, Tuple
+
+FlushMode = Literal["memory", "buffered", "fsync"]
 
 
 @dataclass
@@ -29,21 +33,43 @@ class AuditEntry:
 
 
 class HashChainedAuditLog:
-    """Stores pseudonymous placement metadata in an append-only SHA-256 hash chain."""
+    """Stores keyed-HMAC pseudonymous placement metadata in an append-only SHA-256 chain."""
 
     GENESIS_HASH = "0" * 64
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        hmac_key: bytes = b"ecotrust-audit-key-v2-ephemeral",
+        jsonl_path: str | Path | None = None,
+        flush_mode: FlushMode = "memory",
+        fsync_every: int = 100,
+    ) -> None:
+        self._hmac_key = hmac_key
+        self.flush_mode: FlushMode = flush_mode
+        self.fsync_every = max(1, int(fsync_every))
         self.entries: List[AuditEntry] = []
+        self._fh: IO[str] | None = None
+        if jsonl_path is not None and flush_mode != "memory":
+            out = Path(jsonl_path)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            self._fh = out.open("w", encoding="utf-8")
+
+    def close(self) -> None:
+        if self._fh is not None:
+            self._fh.flush()
+            if self.flush_mode == "fsync":
+                os.fsync(self._fh.fileno())
+            self._fh.close()
+            self._fh = None
 
     @staticmethod
     def _hash_payload(payload: Dict[str, Any]) -> str:
         encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
         return hashlib.sha256(encoded).hexdigest()
 
-    @staticmethod
-    def pseudonymize_request(request_id: str) -> str:
-        return hashlib.sha256(request_id.encode("utf-8")).hexdigest()[:16]
+    def pseudonymize_request(self, request_id: str) -> str:
+        """Keyed HMAC-SHA256 digest preventing dictionary inversion of structured request IDs."""
+        return hmac.new(self._hmac_key, request_id.encode("utf-8"), hashlib.sha256).hexdigest()[:16]
 
     def append(
         self,
@@ -82,6 +108,13 @@ class HashChainedAuditLog:
         rec_hash = self._hash_payload(payload)
         entry = AuditEntry(**payload, record_hash=rec_hash)
         self.entries.append(entry)
+
+        if self._fh is not None:
+            self._fh.write(json.dumps(asdict(entry), sort_keys=True, separators=(",", ":")) + "\n")
+            if self.flush_mode == "fsync" and ((seq + 1) % self.fsync_every == 0):
+                self._fh.flush()
+                os.fsync(self._fh.fileno())
+
         return entry
 
     def verify_chain(self) -> Tuple[bool, str]:
@@ -100,7 +133,6 @@ class HashChainedAuditLog:
         return True, f"Verified {len(self.entries)} audit records"
 
     def to_jsonl(self, path: str | Path) -> None:
-        """Persist the append-only hash chain to JSON Lines for offline auditing."""
         out = Path(path)
         out.parent.mkdir(parents=True, exist_ok=True)
         with out.open("w", encoding="utf-8") as f:
@@ -109,7 +141,6 @@ class HashChainedAuditLog:
 
     @classmethod
     def from_jsonl(cls, path: str | Path) -> "HashChainedAuditLog":
-        """Reload an audit log from JSON Lines and return the instance."""
         log = cls()
         with Path(path).open("r", encoding="utf-8") as f:
             for line in f:

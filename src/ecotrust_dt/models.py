@@ -1,4 +1,4 @@
-"""Core data models for EcoTrust-DT federated cloud-edge scheduling."""
+"""Core data models for EcoTrust federated cloud-edge scheduling."""
 
 from __future__ import annotations
 
@@ -97,7 +97,8 @@ class AIRequest:
     data_class: DataClass
     allowed_regions: Tuple[str, ...]
     requires_attestation: bool
-    weights: Tuple[float, float, float, float, float, float]  # alpha, beta, gamma, delta, epsilon, zeta
+    weights: Tuple[float, ...]  # 5-tuple (a,b,g,d,z) or 6-tuple (a,b,g,d,e,z)
+    estimated_service_time_s: Optional[float] = None
 
     def __post_init__(self) -> None:
         if not self.request_id:
@@ -110,8 +111,12 @@ class AIRequest:
             raise ValueError("service_time_s must be >= 0")
         if self.slo_seconds <= 0.0:
             raise ValueError("slo_seconds must be > 0")
-        if len(self.weights) != 6 or any(w < 0.0 for w in self.weights) or sum(self.weights) <= 0.0:
-            raise ValueError("weights must be a 6-tuple of non-negative values with positive sum")
+        if len(self.weights) not in (5, 6) or any(w < 0.0 for w in self.weights) or sum(self.weights) <= 0.0:
+            raise ValueError("weights must be a 5- or 6-tuple of non-negative values with positive sum")
+
+    @property
+    def est_service_s(self) -> float:
+        return self.estimated_service_time_s if self.estimated_service_time_s is not None else self.service_time_s
 
 
 @dataclass
@@ -133,3 +138,5 @@ class PlacementDecision:
     predicted_queue_wait_s: float
     cost: float
     policy_violation: bool
+    violation_categories: List[str] = field(default_factory=list)
+    hardware_oom: bool = False
