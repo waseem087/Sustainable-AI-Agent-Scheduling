@@ -53,6 +53,7 @@ def main() -> None:
     assert (df["audit_verified"] == True).all(), "Audit chain verification failed!"  # noqa: E712
 
     for stem in (
+        "fig0_ecotrust_architecture",
         "fig1_waterwise_baseline",
         "fig2_ecotrust_pareto",
         "fig3_policy_and_overhead",

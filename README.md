@@ -2,6 +2,8 @@
 
 Source package, test suite, and benchmark runners for **EcoTrust** (fail-closed carbon/water online placement for AI-agent GPU workloads).
 
+![EcoTrust Architecture](results/figures/fig0_ecotrust_architecture.png)
+
 - Setup instructions: [SETUP.md](SETUP.md)
 
 ## Directory Layout
