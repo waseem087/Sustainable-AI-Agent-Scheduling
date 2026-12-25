@@ -179,7 +179,10 @@ def check_manuscript(tex_path: Path, df: pd.DataFrame, day_stats: pd.DataFrame, 
     abs_txt = abs_m.group(1)
     require("http" not in abs_txt.lower() and "github.com" not in abs_txt.lower(), f"{tex_path.name} URL in abstract")
     abs_words = len(re.sub(r"\\[a-zA-Z]+\*?(?:\[[^\]]*\])?(?:\{[^}]*\})?", " ", abs_txt).split())
-    require(abs_words <= 250, f"{tex_path.name} abstract exceeds 250 words ({abs_words})")
+    abs_limit = 200 if is_journal else 250
+    require(abs_words <= abs_limit, f"{tex_path.name} abstract exceeds {abs_limit} words ({abs_words})")
+    if is_journal:
+        require("NEW-TEXT-REVIEW" not in txt, f"{tex_path.name} still contains internal NEW-TEXT-REVIEW comments")
 
     # Exact IEEE citation appearance order & completeness
     bibs = re.findall(r"\\bibitem\{([^}]+)\}", no_c)
@@ -499,6 +502,14 @@ def main():
         print("Verified 23 WaterWise baseline runs from raw outputs.")
     else:
         print("Verified 23 WaterWise baseline runs from baseline_summary.csv (raw JSON dumps omitted).")
+
+    req_txt = (ROOT / "requirements.txt").read_text(encoding="utf-8")
+    require("PuLP==2.9.0" in req_txt, "requirements.txt must pin PuLP==2.9.0")
+    bw = pd.read_csv(D / "bound_windows.csv")
+    bs = pd.read_csv(D / "bound_scores.csv")
+    require(len(bw) == 7776 and (bw.lower <= bw.A3_ecotrust_dt + 1e-7).all(), "certified bound_windows invalid")
+    require(len(bs) == 118, f"bound_scores row count {len(bs)} != 118")
+    print(f"Verified {len(bw)} certified 10-min LP-dual lower-bound windows.")
 
     for ext in ("pdf", "png"):
         figs = sorted((ROOT / "results/figures").glob(f"fig*.{ext}"))

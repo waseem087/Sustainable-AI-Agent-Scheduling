@@ -1,38 +1,25 @@
-# EcoTrust Hybrid Reproducibility & IEEE Submission Package
+# EcoTrust: Fail-Closed Carbon–Water Cloud Scheduling Artifact
 
-This folder contains the self-contained **EcoTrust Hybrid** codebase, datasets, verified experimental outputs, publication-grade IEEE figures, and both ready-to-submit IEEE manuscripts and compiled PDFs (`fix.tex`/`fix.pdf` for strict 8-page IEEE Conference; `journal.tex`/`journal.pdf` for 12-page IEEE Transactions Journal). Every number in both manuscripts is programmatically reconciled against the executed CSVs in `results/`.
+This repository contains the complete reproducibility artifact, codebase, datasets, verified experimental outputs, automated test suite, and publication figures for **EcoTrust**, an $O(|S|)$ fail-closed carbon- and water-aware scheduler for regulated AI-agent workloads across federated cloud–edge GPU clusters.
 
-## Manuscripts & Compiled PDFs
+## Environment Setup & Verification
 
-- **`fix.tex` / `fix.pdf`** — Strict **8-page** IEEEtran conference paper (`\documentclass[conference]{IEEEtran}`, 4 tables, 4 high-impact PDF figures, 32 IEEE appearance-ordered references, ~214-word abstract, zero spacing overrides, symmetrically balanced final page via `\IEEEtriggeratref{21}`).
-- **`journal.tex` / `journal.pdf`** — Comprehensive **12-page** IEEEtran Transactions journal paper (`\documentclass[journal]{IEEEtran}`, 7 tables including Table VI Day-Level Paired Statistics and Table VII Real Azure LLM Trace, all 6 PDF figures, 48 IEEE appearance-ordered references, ~218-word abstract, `\IEEEPARstart` drop cap, running header, and 3 `\begin{IEEEbiographynophoto}` author biographies).
-- Both `.tex` files use pure 7-bit ASCII LaTeX and dual-compatible IEEE Times Roman configuration (`\ifXeTeX` loads `TeX Gyre Termes` on Tectonic/XeLaTeX while Overleaf `pdfLaTeX` uses native `IEEEtran` Times automatically).
-- Search for `% [NEW-TEXT-REVIEW]` in `fix.tex` and `journal.tex` to locate every new or modified prose block for Turnitin humanization review before submission. For double-blind tracks, uncomment the anonymized `\author` block in the preamble and anonymize the GitHub link at the end of Section I.
+Tested with Python 3.14.4 (`PuLP==2.9.0` is pinned for exact CBC solver compatibility across all 39 tests):
 
-## Verification & Reproduction
-
-From this directory (`hybrid/`), with dependencies installed from `requirements.txt`:
-
-```powershell
+```bash
 python -m pip install -r requirements.txt
 python -m pytest -v tests
 python experiments/validate_results_v2.py
 ```
 
-`experiments/validate_results_v2.py` verifies all 1,462 core runs, 118,076 MILP windows, 23 raw WaterWise outputs, all sensitivity/probe/Azure sweeps, all 6 figures, **100% table-cell reconciliation** (`334` cells in `fix.tex`, `465` cells in `journal.tex`), **and strict IEEE desk-reject checks** (0 non-ASCII characters, 0 out-of-order citations, 0 unreferenced tables/figures/equations/propositions, 0 spacing overrides, `<= 250`-word abstract without URLs, 0 UK spellings/contractions, accurate boldfacing, exact 8-page `fix.pdf` & 12-page `journal.pdf`).
+`experiments/validate_results_v2.py` programmatically verifies all 1,462 core multi-trace runs, 1,368 HMAC-SHA256 audit chains, 118,076 MILP solver windows, 7,776 certified 10-minute LP-dual lower-bound windows, 23 WaterWise reproduction runs, 20 real Microsoft Azure conversational LLM trace runs, all sensitivity and WAN transition probe sweeps, and all 6 publication figures (`fig0`–`fig5`, PDF + PNG).
 
-To recompile PDFs locally with Tectonic (or upload `.tex` + `results/figures/fig*.pdf` to Overleaf `pdfLaTeX`):
+## Reproducing Experiments from Scratch
 
-```powershell
-tectonic fix.tex
-tectonic journal.tex
-```
-
-To rerun experiments and regenerate figures from scratch:
-
-```powershell
+```bash
 python experiments/reproduce_waterwise.py
 python experiments/run_ecotrust_10day_suite.py --workers 6
+python experiments/clairvoyant_bound.py --workers 4
 python experiments/run_sensitivity.py --workers 2
 python experiments/run_policy_transitions.py
 python experiments/report_results.py
@@ -40,15 +27,23 @@ python experiments/generate_figures_v2.py
 python experiments/validate_results_v2.py
 ```
 
-The sweep script supports `--part sweeps`, `--part azure`, `--part arrival`, and `--part io`.
+`run_sensitivity.py` also supports targeted parts via `--part sweeps`, `--part azure`, `--part arrival`, and `--part io`.
 
-## Evidence Summary
+## Artifact Contents
 
-- **WaterWise audit (`results/baseline/baseline_summary.csv`, `results/baseline_raw/`)**: 23 one-day runs across Borg and Alibaba verifying the 9.6% `os.listdir()` shift, PuLP/CBC vs. GLPK mismatch, 35-vs.-260 capacity override, and zero-padded Alibaba Days 9–10 (4-worker host wall times).
-- **Core multi-trace benchmark (`results/ecotrust_v2/runs_10day.csv`, `blocks/`)**: 1,462 core runs across all 10 Google Borg days ($N=30$ paired blocks) and all 8 active Alibaba days ($N=24$ paired blocks), 118,076 MILP windows (117,958 eligible, max relative MIP gap 0.161%, zero fallbacks), 924 synchronous policy-safe online runs (0 governance breaches, 0 OOMs, 100% HMAC chain verification), full $2\times 2$ midpoint/queue-cushion ablations (`A3n`, `A3m`, `A3q`, `A3`) plus arrival-lookup controls (`sensitivity_arrival.csv`, `paired_midpoint.csv`), and load-matched controls on both traces.
-- **Targeted drought-transition & audit I/O sweeps (`transition_probes.csv`, `policy_exposure.csv`, `audit_io_overhead.csv`)**: 480 targeted confidential probes per propagation/quote delay setting across 16 Madrid/Oregon drought onsets demonstrating 0.00% violations under atomic commit recheck vs. 3.75%–37.50% without recheck; local single-host decision + HMAC-SHA256 JSONL timing across 14,927 Borg records with disk-reloaded head+count verification.
-- **Out-of-sample real Microsoft Azure conversational LLM trace (`results/ecotrust_v2/sensitivity_azure.csv`)**: 19,366 real conversational prompts from Microsoft Azure (`baseline/azure/AzureLLMInferenceTrace_conv.csv`, Patel et al., ISCA 2024) replayed across 8-site moderate ($\rho=0.38$), 8-site congested ($\rho=0.78$), 5-site cloud-only ($\rho=0.83$), and biased fixed-128-token prior regimes using a strictly causal online running-mean output-length estimator (`causal_output_token_estimates`, verified by `test_azure_causal_estimator_no_future_leakage`).
-- **Figures (`results/figures/`)**: Six 320-DPI publication-grade IEEE figures (`fig0_ecotrust_architecture` through `fig5_azure_llm`, PDF + PNG) generated strictly from `results/`.
+- **Core Scheduler (`src/ecotrust_dt/`)**:
+  - `policy_filter.py`: Stage-1/Stage-2 fail-closed hardware (`H`) and governance (`G`: residency, confidential-GPU attestation, WRI Aqueduct drought caps) gating.
+  - `digital_twin.py`: Strictly observable 60 s heartbeat synchronizer, local slot tracker, queue-trend cushion, and execution-midpoint horizon projection.
+  - `scheduler.py`: $O(|S|)$ scale-invariant five-term `EcoScore` scheduler, optional atomic `commit_check` hook, and fair policy-safe comparators (`B1`, `B1b`, `B2` JSQ+Pol, `B3` P2C+Pol, plus `2x2` ablations).
+  - `milp_oracle.py`: Matched five-term windowed binary MILP benchmarks (`M0` 1-min, `M1` 10-min) with HiGHS and PuLP/CBC parity backends.
+  - `audit.py`: Per-log `os.urandom(32)` keyed HMAC-SHA256 pseudonymized JSONL hash chain with batched `os.fsync()` and anchored head+count `verify_chain()`.
+- **WaterWise Reproduction Audit (`results/baseline/baseline_summary.csv`)**: 23 one-day runs across Borg and Alibaba documenting the 9.6% `os.listdir()` shift, CBC vs. GLPK solver switch, 35-vs.-260 Alibaba capacity override, and zero-padded Alibaba Days 9–10.
+- **Core Multi-Trace Benchmark (`results/ecotrust_v2/runs_10day.csv`, `blocks/`)**: 1,462 core runs across 10 Google Borg days ($N=30$ paired blocks) and 8 active Alibaba days ($N=24$ paired blocks), 924 synchronous policy-safe online runs (0 governance breaches, 0 OOMs, 100% HMAC chain verification), load-matched controls on both traces, and day-level paired bootstrap/Wilcoxon–Holm statistics (`wilcoxon_holm_daylevel.csv`).
+- **Certified 10-Minute Lower Bound (`experiments/clairvoyant_bound.py`, `results/ecotrust_v2/bound_scores.csv`, `bound_windows.csv`)**: Wait-class LP-dual lower bound across 4,320 Borg and 3,456 Alibaba 10-minute windows verified via independent nonnegative dual prices (EcoTrust realized five-term score within 9.18% on Borg and 11.26% on Alibaba).
+- **WAN Transition Probes & Audit I/O (`transition_probes.csv`, `policy_exposure.csv`, `audit_io_overhead.csv`)**: 480 targeted confidential probes per propagation/quote delay setting across 16 Madrid/Oregon drought onsets (0.00% breaches under atomic commit recheck vs. 3.75%–37.50% without recheck) and local 14,927-record HMAC JSONL latency benchmarks.
+- **Real Microsoft Azure Conversational LLM Trace (`results/ecotrust_v2/sensitivity_azure.csv`)**: Out-of-sample replay of 19,366 prompts (`baseline/azure/AzureLLMInferenceTrace_conv.csv`) across 8-site moderate/congested, 5-site cloud-only, and biased-prior regimes using a strictly causal online running-mean output-length estimator.
+- **Figures (`results/figures/`)**: Six 320-DPI PDF + PNG figures (`fig0_ecotrust_architecture` through `fig5_azure_llm`) generated strictly from archived CSVs.
+- **Unit & Replay Tests (`tests/`)**: 39 automated tests covering fail-closed invariants, non-clairvoyance, 5-attack tamper detection, HiGHS/CBC parity, commit rechecks, and causal Azure estimation.
 
 ## Data Attribution
 
