@@ -361,6 +361,95 @@ class TestEcoTrustSuite(unittest.TestCase):
                 self.assertIsNone(d.selected_site)
                 self.assertFalse(d.policy_violation)
 
+    def test_23_new_ablation_arms_isolate_midpoint_and_runtime_est(self) -> None:
+        sites = make_test_sites()
+        sites["madrid"].drought_restricted = False
+        # A3_no_midpoint keeps decoupled slot tracking but disables Eq. (2) trend projection
+        no_mp = EcoTrustScheduler(sites, SchedulerConfig(arm="A3_no_midpoint", polled_telemetry_mode=True))
+        self.assertEqual(no_mp.twin.mode, "sync_no_trend")
+        for step in range(4):
+            sites["zurich"].carbon_intensity = 100.0 + 40.0 * step
+            no_mp.sync_telemetry(step * 60.0)
+        # Even for a long job (60 s => horizon 0.5 min), sync_no_trend must stay at current CI (220.0)
+        pr_nomp = no_mp.twin.predict_site("zurich", sites["zurich"], 180.0, est_service_s=60.0)
+        self.assertAlmostEqual(pr_nomp["carbon_intensity"], 220.0, places=6)
+        dec_nomp = no_mp.schedule_request(make_req("r_nomp", DataClass.RESTRICTED, service_s=10.0, est_service_s=4.0), 180.0)
+        self.assertEqual(dec_nomp.selected_site, "madrid")
+        self.assertFalse(dec_nomp.policy_violation)
+        # Verify slot tracking used est_service_s (4.0 s), not ground truth (10.0 s)
+        pr_after = no_mp.twin.predict_site("madrid", sites["madrid"], 181.0, est_service_s=4.0)
+        self.assertGreaterEqual(pr_after["queue_wait_s"], 0.0)
+
+        # B1b_local_est uses per-request est_service_s overflow without a slot table or trend
+        specs = [SiteSpec("z1", "eu", "cloud", 1, 80.0, True, 1.2, 0.12, {"eu": 0.02})]
+        st_b1b = {"z1": SiteState(specs[0], True, False, 100.0, 2.0)}
+        b1b = EcoTrustScheduler(st_b1b, SchedulerConfig(arm="B1b_local_est", polled_telemetry_mode=True))
+        self.assertEqual(b1b.twin.mode, "local_est")
+        b1b.sync_telemetry(0.0)
+        b1b.schedule_request(make_req("e1", service_s=2.0, est_service_s=3.0), 1.0)
+        b1b.schedule_request(make_req("e2", service_s=2.0, est_service_s=20.0), 2.0)
+        pr_b1b = b1b.twin.predict_site("z1", st_b1b["z1"], 3.0, polled_queue_s=0.0, polled_free_slots=1, est_service_s=5.0)
+        self.assertAlmostEqual(pr_b1b["queue_wait_s"], 20.0, places=5)
+
+    def test_24_milp_five_term_objective_and_10min_window(self) -> None:
+        specs = [
+            SiteSpec("z", "eu", "cloud", 2, 80.0, True, 1.18, 0.14, {"eu": 0.025, "us": 0.115}),
+            SiteSpec("m", "eu", "cloud", 2, 80.0, True, 1.22, 0.11, {"eu": 0.025, "us": 0.115}),
+        ]
+        def mk() -> dict[str, SiteState]:
+            s = {
+                "z": SiteState(specs[0], True, False, 80.0, 4.0),
+                "m": SiteState(specs[1], True, False, 80.0, 4.0),
+            }
+            s["z"].reserve_slot(0.0, 30.0)
+            s["z"].reserve_slot(0.0, 30.0)
+            return s
+        # With identical CI/WI, 5th risk term (zeta=1.0) must steer to uncongested site m on both HiGHS & CBC
+        batch = [make_req("r_risk", DataClass.PUBLIC, weights=(0.0, 0.0, 0.0, 0.0, 1.0), service_s=5.0)]
+        dh = ConstrainedMILPOracle(mk(), backend="highs").schedule_batch(batch, 0.0, window_s=600.0)
+        dc = ConstrainedMILPOracle(mk(), backend="cbc").schedule_batch(batch, 0.0, window_s=600.0)
+        self.assertEqual(dh[0].selected_site, "m")
+        self.assertEqual(dc[0].selected_site, "m")
+
+        batch2 = [make_req(f"w_{i}", service_s=10.0 + i) for i in range(6)]
+        dh2 = ConstrainedMILPOracle(mk(), backend="highs").schedule_batch(batch2, 0.0, window_s=600.0)
+        dc2 = ConstrainedMILPOracle(mk(), backend="cbc").schedule_batch(batch2, 0.0, window_s=600.0)
+        self.assertAlmostEqual(sum(d.actual_carbon for d in dh2), sum(d.actual_carbon for d in dc2), places=6)
+        self.assertAlmostEqual(sum(d.actual_water for d in dh2), sum(d.actual_water for d in dc2), places=6)
+
+    def test_25_zero_arrival_minutes_emit_zero_requests(self) -> None:
+        sys.path.insert(0, str(ROOT / "experiments"))
+        from run_ecotrust_10day_suite import generate_day_workload
+        reqs = generate_day_workload([0] * 1440, seed=40, day_idx=8, scenario="alibaba_congested")
+        self.assertEqual(len(reqs), 0)
+        reqs_sparse = generate_day_workload([0, 50, 0, 0], seed=40, day_idx=0, scenario="alibaba_congested")
+        self.assertTrue(len(reqs_sparse) > 0)
+        self.assertEqual({r.arrival_step for r in reqs_sparse}, {1})
+
+    def test_26_policy_propagation_delay_drought_audit(self) -> None:
+        sites_sync = make_test_sites()
+        sites_delay = make_test_sites()
+        sites_sync["madrid"].drought_restricted = False
+        sites_delay["madrid"].drought_restricted = False
+        s_sync = EcoTrustScheduler(sites_sync, SchedulerConfig(arm="A3_ecotrust_dt", polled_telemetry_mode=True))
+        s_delay = EcoTrustScheduler(sites_delay, SchedulerConfig(arm="A3_ecotrust_dt", polled_telemetry_mode=True))
+        s_sync.sync_telemetry(0.0)
+        s_delay.sync_telemetry(0.0)
+        # Drought activates on Madrid mid-minute
+        sites_sync["madrid"].drought_restricted = True
+        sites_delay["madrid"].drought_restricted = True
+        d_sync = s_sync.schedule_request(make_req("r_p1", DataClass.RESTRICTED), 30.0)
+        d_delay = s_delay.schedule_request(
+            make_req("r_p2", DataClass.RESTRICTED),
+            30.0,
+            drought_override_map={"zurich": False, "oregon": False, "madrid": False},
+        )
+        self.assertEqual(d_sync.selected_site, "zurich")
+        self.assertFalse(d_sync.policy_violation)
+        self.assertEqual(d_delay.selected_site, "madrid")
+        self.assertTrue(d_delay.policy_violation)
+        self.assertIn("drought_restriction", d_delay.violation_categories)
+
 
 if __name__ == "__main__":
     unittest.main()

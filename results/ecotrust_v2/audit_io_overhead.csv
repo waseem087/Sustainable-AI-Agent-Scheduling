@@ -1,4 +1,4 @@
-mode,n_records,mean_ms,median_ms,p95_ms,p99_ms
-memory,14944,0.0969,0.094,0.1035,0.1258
-buffered,14944,0.1179,0.1185,0.1296,0.1542
-fsync,14944,0.1375,0.1232,0.152,0.7008
+mode,n_records,mean_ms,median_ms,p95_ms,p99_ms,verification,verified
+memory,14927,0.1082,0.103,0.13549999857787043,0.1766,memory,True
+buffered,14927,0.1345,0.1268,0.15929999790387228,0.2034,persisted,True
+fsync,14927,0.1405,0.1251,0.20249999943189323,0.6308,persisted,True

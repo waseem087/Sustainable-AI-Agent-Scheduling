@@ -1,4 +1,4 @@
-"""Tamper-evident keyed HMAC-SHA256 pseudonymized hash-chained audit log."""
+"""Pseudonymize request IDs with HMAC-SHA256 and link records with SHA-256."""
 
 from __future__ import annotations
 
@@ -39,12 +39,12 @@ class HashChainedAuditLog:
 
     def __init__(
         self,
-        hmac_key: bytes = b"ecotrust-audit-key-v2-ephemeral",
+        hmac_key: bytes | None = None,
         jsonl_path: str | Path | None = None,
         flush_mode: FlushMode = "memory",
         fsync_every: int = 100,
     ) -> None:
-        self._hmac_key = hmac_key
+        self._hmac_key = os.urandom(32) if hmac_key is None else hmac_key
         self.flush_mode: FlushMode = flush_mode
         self.fsync_every = max(1, int(fsync_every))
         self.entries: List[AuditEntry] = []
@@ -68,7 +68,7 @@ class HashChainedAuditLog:
         return hashlib.sha256(encoded).hexdigest()
 
     def pseudonymize_request(self, request_id: str) -> str:
-        """Keyed HMAC-SHA256 digest preventing dictionary inversion of structured request IDs."""
+        """Return a 16-hex-character pseudonym under the current log key."""
         return hmac.new(self._hmac_key, request_id.encode("utf-8"), hashlib.sha256).hexdigest()[:16]
 
     def append(
@@ -117,19 +117,23 @@ class HashChainedAuditLog:
 
         return entry
 
-    def verify_chain(self) -> Tuple[bool, str]:
-        """Verify integrity of every record and link in the hash chain."""
+    def verify_chain(self, expected_head: str | None = None, expected_count: int | None = None) -> Tuple[bool, str]:
+        """Verify integrity of every record and link in the hash chain and any supplied trusted checkpoint."""
         expected_prev = self.GENESIS_HASH
         for idx, entry in enumerate(self.entries):
             if entry.seq != idx:
                 return False, f"Sequence mismatch at index {idx}"
             if entry.prev_hash != expected_prev:
                 return False, f"Broken prev_hash link at seq {idx}"
-            payload = asdict(entry)
+            payload = vars(entry).copy()
             rec_hash = payload.pop("record_hash")
             if self._hash_payload(payload) != rec_hash:
                 return False, f"Tampered record_hash at seq {idx}"
             expected_prev = rec_hash
+        if expected_head is not None and expected_prev != expected_head:
+            return False, "Unexpected chain head"
+        if expected_count is not None and len(self.entries) != expected_count:
+            return False, "Unexpected record count"
         return True, f"Verified {len(self.entries)} audit records"
 
     def to_jsonl(self, path: str | Path) -> None:

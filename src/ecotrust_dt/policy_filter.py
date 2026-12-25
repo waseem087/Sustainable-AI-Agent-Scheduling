@@ -94,7 +94,7 @@ class HardPolicyFilter:
                 q_wait = (
                     predicted_waits_s[site_id]
                     if predicted_waits_s is not None and site_id in predicted_waits_s
-                    else state.estimated_queue_wait_s(now_s)
+                    else (0.0 if state.free_slots(now_s) else 12.0 * (state.queued_jobs(now_s) + 0.5) / spec.gpu_capacity)
                 )
                 est_total_s = net_s + q_wait + request.est_service_s
                 if est_total_s > request.slo_seconds:

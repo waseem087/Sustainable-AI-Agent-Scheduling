@@ -17,9 +17,13 @@ ArmName = Literal[
     "A1_round_robin",
     "A1b_dt_no_policy",
     "B1_pol_local_count",
+    "B1b_local_est",
     "B2_jsq_policy",
     "B3_p2c_policy",
     "A2_current_policy",
+    "A3_no_midpoint",
+    "A3_midpoint_only",
+    "A3_queue_only",
     "A3_ecotrust_dt",
     "A4_stale_dt",
     "A4_noisy_dt",
@@ -31,9 +35,13 @@ VALID_ARMS = (
     "A1_round_robin",
     "A1b_dt_no_policy",
     "B1_pol_local_count",
+    "B1b_local_est",
     "B2_jsq_policy",
     "B3_p2c_policy",
     "A2_current_policy",
+    "A3_no_midpoint",
+    "A3_midpoint_only",
+    "A3_queue_only",
     "A3_ecotrust_dt",
     "A4_stale_dt",
     "A4_noisy_dt",
@@ -61,6 +69,7 @@ class SchedulerConfig:
     audit_flush_mode: FlushMode = "memory"
     audit_fsync_every: int = 100
     tie_break_eps: float = 0.0
+    quote_rtt_s: float = 0.0
 
     def __post_init__(self) -> None:
         if self.arm not in VALID_ARMS:
@@ -94,6 +103,14 @@ class EcoTrustScheduler:
             twin_mode = "lookahead"
         elif config.arm == "B1_pol_local_count":
             twin_mode = "local_count"
+        elif config.arm == "B1b_local_est":
+            twin_mode = "local_est"
+        elif config.arm == "A3_no_midpoint":
+            twin_mode = "sync_no_trend"
+        elif config.arm == "A3_midpoint_only":
+            twin_mode = "midpoint_only"
+        elif config.arm == "A3_queue_only":
+            twin_mode = "queue_only"
         elif config.arm == "A4_stale_dt":
             twin_mode = "stale"
         elif config.arm == "A4_noisy_dt":
@@ -136,7 +153,7 @@ class EcoTrustScheduler:
         self.twin.sync_step(self.sites, now_s)
         if self.config.polled_telemetry_mode:
             self._polled_queue_s = {
-                sid: st.estimated_queue_wait_s(now_s) for sid, st in self.sites.items()
+                sid: self.twin.polled_wait(sid) for sid in self.sites
             }
             self._polled_free_slots = {
                 sid: st.free_slots(now_s) for sid, st in self.sites.items()
@@ -151,9 +168,13 @@ class EcoTrustScheduler:
         req: AIRequest,
         now_s: float,
         env_lookup: Callable[[str, float], Tuple[float, float]] | None = None,
+        drought_override_map: Dict[str, bool] | None = None,
+        commit_check: Callable[[str], Tuple[float, List[str]]] | None = None,
     ) -> PlacementDecision:
         t0 = time.perf_counter()
         arm = self.config.arm
+        if commit_check is not None and (arm != "A3_ecotrust_dt" or self.config.quote_rtt_s):
+            raise ValueError("Delayed commitment requires EcoTrust without the client-only quote delay")
 
         # A1_round_robin: standard hardware-fit cluster RR (no governance policy, no sustainability)
         if arm == "A1_round_robin":
@@ -179,11 +200,15 @@ class EcoTrustScheduler:
         pred_waits = {sid: preds[sid]["queue_wait_s"] for sid in self.sites}
 
         # Polled arms (A2, A4s) see polled drought state when drought drift is enabled;
-        # EcoTrust & synchronous policy-enforced arms enforce live event-pushed drought gates.
+        # callers may also pass drought_override_map to model WAN policy-propagation lag.
         drought_override = (
-            self._polled_drought
-            if (self.config.polled_drought_drift and arm in ("A2_current_policy", "A4_stale_dt"))
-            else None
+            drought_override_map
+            if drought_override_map is not None
+            else (
+                self._polled_drought
+                if (self.config.polled_drought_drift and arm in ("A2_current_policy", "A4_stale_dt"))
+                else None
+            )
         )
 
         if arm == "A1b_dt_no_policy":
@@ -224,13 +249,13 @@ class EcoTrustScheduler:
             return self._finalize_decision(req, chosen, feasible, rejected, preds, now_s, t0, env_lookup)
 
         # Credible baseline B3: Power-of-Two-Choices + Hard Policy
-        # Sample 2 sites from feasible set (or take 2 least-loaded if |S|>=2) and pick greener
+        # Sample 2 sites from feasible set
         if arm == "B3_p2c_policy":
             if len(feasible) <= 2:
                 pair = list(feasible)
             else:
                 pair = self._rng.sample(feasible, 2)
-            # Pick lower queue wait first if significantly loaded (>2 s difference), else greener
+            # Joint latency and environmental score on the sampled pair.
             chosen = min(
                 pair,
                 key=lambda sid: (
@@ -267,7 +292,19 @@ class EcoTrustScheduler:
             scores[sid] = score
 
         chosen = min(feasible, key=lambda sid: (scores[sid], sid))
-        return self._finalize_decision(req, chosen, feasible, rejected, preds, now_s, t0, env_lookup)
+        # A synchronous simulation hook advances policy state before any reservation.
+        delay = 0.0
+        if commit_check is not None:
+            commit_s, reasons = commit_check(chosen)
+            if commit_s < now_s:
+                raise ValueError("Commitment precedes selection")
+            delay = commit_s - now_s
+            now_s = commit_s
+            if reasons:
+                rejected[chosen] = reasons
+                chosen = None
+        return self._finalize_decision(req, chosen, feasible, rejected, preds, now_s, t0, env_lookup,
+                                       commit_delay_s=delay)
 
     def _finalize_decision(
         self,
@@ -279,6 +316,7 @@ class EcoTrustScheduler:
         now_s: float,
         t0: float,
         env_lookup: Callable[[str, float], Tuple[float, float]] | None = None,
+        commit_delay_s: float = 0.0,
     ) -> PlacementDecision:
         if chosen is None:
             dec = PlacementDecision(
@@ -304,11 +342,14 @@ class EcoTrustScheduler:
             )
         else:
             st = self.sites[chosen]
-            net_s = st.spec.base_latency_s.get(req.src_region, 0.05)
+            net_s = st.spec.base_latency_s.get(req.src_region, 0.05) + commit_delay_s
             # Update scheduler-local tracker using ESTIMATED duration (decoupled from ground truth)
             self.twin.record_local_dispatch(chosen, now_s, req.est_service_s)
             # Ground-truth cluster executes with TRUE service_time_s
             q_wait = st.reserve_slot(now_s, req.service_time_s)
+            # Additional client-visible attestation round trip, outside the GPU queue.
+            if HardPolicyFilter.needs_attestation(req):
+                net_s += self.config.quote_rtt_s
             total_lat = net_s + q_wait + req.service_time_s
             if env_lookup is not None:
                 exec_mid_s = now_s + q_wait + 0.5 * req.service_time_s

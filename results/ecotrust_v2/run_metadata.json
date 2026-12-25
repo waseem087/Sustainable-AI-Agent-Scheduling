@@ -1,4 +1,5 @@
 {
+  "total_runs": 1462,
   "wb_p90_c": {
     "zurich": 18.63,
     "madrid": 19.32,
@@ -6,10 +7,19 @@
     "milan": 22.03,
     "mumbai": 27.04
   },
-  "total_runs": 1080,
-  "elapsed_s": 1104.58,
-  "cbc_60m_s": 3.143,
-  "cbc_projected_day_s": 75.44,
-  "cbc_med_ms_per_req": 3.6519,
-  "cbc_p99_ms_per_req": 29.4272
+  "workers": 6,
+  "completed_now": 84,
+  "elapsed_s": 3078.088284600002,
+  "corrected_controls": {
+    "scenario": "borg_moderate",
+    "arms": [
+      "A2_current_policy",
+      "B1_pol_local_count",
+      "B1b_local_est",
+      "A4_stale_dt"
+    ],
+    "workers": 5,
+    "cases": 120,
+    "note": "Replayed separately after the initial full grid to align polling settings. elapsed_s covers the initial grid only."
+  }
 }

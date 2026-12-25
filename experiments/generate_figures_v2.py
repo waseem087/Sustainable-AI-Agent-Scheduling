@@ -1,437 +1,360 @@
-"""Generate redesigned, publication-grade 8-page IEEE figures from 10-day & oracle CSV logs."""
-
-from __future__ import annotations
-
-import shutil
+"""Generate uncluttered, publication-grade IEEE vector figures directly from hybrid CSV logs."""
 from pathlib import Path
 
-import matplotlib.patches as mpatches
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
+import matplotlib
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.patches import FancyBboxPatch
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parents[1]
-FIG_DIR = ROOT / "results" / "figures"
-PAPER_DIR = ROOT.parent  # c:\Users\DELL\Downloads\FA26_G32_7B
-V2_DIR = ROOT / "results" / "ecotrust_v2"
+ROOT = Path(__file__).resolve().parents[1] / "results"
+DATA = ROOT / "ecotrust_v2"
+OUT = ROOT / "figures"
+
+INK = "#142b40"
+BLUE = "#245594"
+GREEN = "#007159"
+RUST = "#ae4a16"
+AMBER = "#c47d0e"
+SLATE = "#5c6f82"
+PURPLE = "#6b4c9a"
+
+plt.rcParams.update({
+    "pdf.fonttype": 42,
+    "ps.fonttype": 42,
+    "font.family": "DejaVu Sans",
+    "font.size": 8.0,
+    "axes.titlesize": 8.6,
+    "axes.labelsize": 8.0,
+    "legend.fontsize": 7.5,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "axes.axisbelow": True,
+    "axes.labelcolor": INK,
+    "text.color": INK,
+    "axes.edgecolor": SLATE,
+    "axes.titleweight": "bold",
+    "axes.titlepad": 7,
+    "axes.grid": True,
+    "grid.color": "#dde4ea",
+    "grid.linewidth": 0.55,
+    "legend.frameon": False,
+    "xtick.labelsize": 7.6,
+    "ytick.labelsize": 7.6,
+})
+
+ECO = "A3_ecotrust_dt"
 
 
-def _save_both(fig: plt.Figure, stem: str) -> None:
-    FIG_DIR.mkdir(parents=True, exist_ok=True)
-    pdf_path = FIG_DIR / f"{stem}.pdf"
-    png_path = FIG_DIR / f"{stem}.png"
-    fig.savefig(pdf_path, bbox_inches="tight")
-    fig.savefig(png_path, bbox_inches="tight")
-    if (PAPER_DIR / "main.tex").exists():
-        shutil.copy2(pdf_path, PAPER_DIR / f"{stem}.pdf")
+def save(fig, stem):
+    OUT.mkdir(exist_ok=True, parents=True)
+    for fmt in ("pdf", "png"):
+        fig.savefig(OUT / f"{stem}.{fmt}", bbox_inches="tight", pad_inches=0.05, dpi=320)
     plt.close(fig)
 
 
-def _build_architecture_figure() -> None:
-    """Render clean, full-width two-column planar EcoTrust architecture diagram (PDF Type-42 + 300-DPI PNG)."""
-    fig, ax = plt.subplots(figsize=(7.35, 2.92))
-    ax.set_xlim(-0.44, 10.20)
-    ax.set_ylim(-0.22, 4.92)
+def architecture():
+    """Fig. 0: Clean closed-loop EcoTrust scheduling pipeline with generous box padding."""
+    fig, ax = plt.subplots(figsize=(7.45, 2.35))
+    ax.set(xlim=(0, 12.8), ylim=(-0.48, 4.10))
     ax.axis("off")
 
-    def draw_box(
-        x: float, y: float, w: float, h: float, title: str, subtitle: str,
-        fc: str, ec: str, title_color: str = "#111827", ls: str = "-",
-    ) -> None:
-        patch = FancyBboxPatch(
-            (x, y), w, h,
-            boxstyle="round,pad=0.04,rounding_size=0.14",
-            facecolor=fc, edgecolor=ec, linewidth=1.35, linestyle=ls, zorder=3,
+    bw, bh = 3.62, 1.28
+
+    def box(x, y, title, detail, tone, fill):
+        ax.add_patch(
+            FancyBboxPatch(
+                (x, y), bw, bh,
+                boxstyle="round,pad=0.06,rounding_size=0.10",
+                lw=1.05, ec=tone, fc=fill,
+            )
         )
-        ax.add_patch(patch)
-        ax.text(
-            x + w / 2.0, y + h * 0.74, title,
-            ha="center", va="center", fontsize=9.0, fontweight="bold", color=title_color, zorder=4,
+        ax.text(x + bw / 2, y + 0.92, title, ha="center", va="center", weight="bold", fontsize=7.5, color=tone)
+        ax.text(x + bw / 2, y + 0.39, detail, ha="center", va="center", fontsize=6.6, color=INK, linespacing=1.28)
+
+    def arrow(start, end, ls="-", color=INK):
+        ax.annotate(
+            "", xy=end, xytext=start,
+            arrowprops=dict(arrowstyle="-|>", lw=1.05, ls=ls, color=color, shrinkA=0, shrinkB=0),
         )
-        ax.text(
-            x + w / 2.0, y + h * 0.30, subtitle,
-            ha="center", va="center", fontsize=7.8, color="#1f2937", linespacing=1.34, zorder=4,
+
+    blue_bg, mint_bg, rust_bg = "#f1f6fc", "#edf8f4", "#fff5ec"
+    x1, x2, x3 = 0.15, 4.59, 9.03
+    yt, yb = 2.62, 0.36
+    box(x1, yt, "1. Request & Heartbeat", "Estimated runtime, deadline,\nobservable free slots & backlog", BLUE, blue_bg)
+    box(x2, yt, "2. Fail-Closed Policy Gate", "Check residency, TEE, drought,\navailability & VRAM fit", BLUE, blue_bg)
+    box(x3, yt, "3. Scale-Invariant Scorer", "Prefer deadline-feasible sites,\nminimize 5-term EcoScore", GREEN, mint_bg)
+
+    box(x1, yb, "Local State Synchronizer", "Advance est. slots by $\\hat{T}_r$;\nreconcile every 60 s poll", GREEN, mint_bg)
+    box(x2, yb, "Reject (Fail Closed)", "Only SLO screen can relax;\nhard governance never relaxes", RUST, rust_bg)
+    box(x3, yb, "4. Dispatch & Audit Log", "Commit recheck, HMAC IDs,\nSHA-256 JSONL chain", BLUE, blue_bg)
+
+    # Forward pipeline arrows
+    arrow((x1 + bw + 0.08, yt + bh / 2), (x2 - 0.08, yt + bh / 2))
+    arrow((x2 + bw + 0.08, yt + bh / 2), (x3 - 0.08, yt + bh / 2))
+    # Gate -> Reject
+    arrow((x2 + bw / 2, yt - 0.07), (x2 + bw / 2, yb + bh + 0.07), color=RUST)
+    ax.text(x2 + bw / 2 + 0.14, 2.13, "No eligible site", va="center", ha="left", fontsize=6.8, color=RUST)
+    # Reject -> Audit
+    arrow((x2 + bw + 0.08, yb + bh / 2), (x3 - 0.08, yb + bh / 2), color=RUST)
+    ax.text((x2 + bw + x3) / 2, yb + bh / 2 + 0.15, "Log", va="bottom", ha="center", fontsize=6.7, color=RUST)
+    # Scorer -> Dispatch/Audit
+    arrow((x3 + bw / 2, yt - 0.07), (x3 + bw / 2, yb + bh + 0.07), color=GREEN)
+    ax.text(x3 + bw / 2 + 0.14, 2.13, "Placed ($i^*$)", va="center", ha="left", fontsize=6.8, color=GREEN)
+    # State Sync -> Request/Heartbeat
+    arrow((x1 + bw / 2, yb + bh + 0.07), (x1 + bw / 2, yt - 0.07), color=GREEN)
+    ax.text(x1 + bw / 2 + 0.14, 2.13, "Predicted $\\hat{q}_i, \\hat{R}_i$", va="center", ha="left", fontsize=6.8, color=GREEN)
+    # Clean bottom feedback loop: Dispatch -> Local State Synchronizer
+    ax.plot([x3 + bw / 2, x3 + bw / 2, x1 + bw / 2, x1 + bw / 2],
+            [yb - 0.07, -0.18, -0.18, yb - 0.07], ls="--", lw=0.95, color=SLATE)
+    arrow((x1 + bw / 2, -0.18), (x1 + bw / 2, yb - 0.07), ls="--", color=SLATE)
+    ax.text(x2 + bw / 2, -0.25, "Feedback: advance estimated slot by $\\hat{T}_r$ on placement $i^*$",
+            ha="center", va="top", fontsize=6.8, color=SLATE)
+
+    save(fig, "fig0_ecotrust_architecture")
+
+
+def baseline():
+    """Fig. 1: Wide 1x2 WaterWise reproduction audit (file-order shift & Alibaba capacity)."""
+    b = pd.read_csv(ROOT / "baseline/baseline_summary.csv")
+    fig, (a, c) = plt.subplots(1, 2, figsize=(7.15, 2.60), layout="constrained")
+    fig.get_layout_engine().set(w_pad=0.14)
+    for ax in (a, c):
+        ax.grid(axis="x", visible=False)
+
+    groups = b.query("trace=='borg' and seed==40 and threshold==0.5").pivot(
+        index="optimizer", columns="trace_order", values="total_carbon"
+    ).loc[["base", "waterwise"]]
+    x = np.arange(2)
+    b1 = a.bar(x - 0.19, groups["os_listdir"] / 1000.0, width=0.35, color=BLUE, label="os.listdir() order")
+    b2 = a.bar(x + 0.19, groups["numeric_sorted"] / 1000.0, width=0.35, color=GREEN, label="Numeric sort")
+    a.bar_label(b1, fmt="%.1f", padding=2.5, fontsize=7.3)
+    a.bar_label(b2, fmt="%.1f", padding=2.5, fontsize=7.3)
+    a.annotate("+9.6% shift", xy=(0.19, 52.0), xytext=(0.19, 60.5),
+               ha="center", fontsize=7.3, weight="bold", color=RUST,
+               arrowprops=dict(arrowstyle="-|>", lw=0.85, color=RUST))
+    a.set(
+        xticks=x, xticklabels=["Base", "WaterWise ($\\theta=0.5$)"],
+        ylabel="Daily Carbon (kg CO$_2$e)", ylim=(0, 69),
+        title="(a) Borg File-Order Shift (Seed 40)",
+    )
+    a.legend(loc="upper right", ncol=1)
+
+    data = b.query("trace=='alibaba' and optimizer=='waterwise'").groupby("node_capacity").completed_jobs.mean()
+    pct = data / 41170.0 * 100.0
+    bars = c.bar(["cap = 35\n(Documented)", "cap = 260\n(Script Override)"], pct.values, width=0.44, color=[RUST, GREEN])
+    labels = [f"{pct.iloc[0]:.1f}%\n({int(round(data.iloc[0])):,}/41,170)",
+              f"{pct.iloc[1]:.1f}%\n({int(round(data.iloc[1])):,}/41,170)"]
+    c.bar_label(bars, labels=labels, padding=3.5, fontsize=7.3)
+    c.set(
+        ylabel="Alibaba Day-1 Completions (%)", ylim=(0, 132),
+        title="(b) Alibaba Node-Capacity Override",
+    )
+    save(fig, "fig1_waterwise_baseline")
+
+
+def footprint(borg):
+    """Fig. 2: Wide 1x2 Borg carbon-water Pareto frontier & runtime-noise sensitivity."""
+    fig, (a, b) = plt.subplots(1, 2, figsize=(7.15, 2.72), layout="constrained")
+    fig.get_layout_engine().set(w_pad=0.14)
+    means = borg.groupby("arm").mean(numeric_only=True)
+
+    points = [
+        (ECO, "EcoTrust (A3)", "D", GREEN, 60, (10, -5), "left"),
+        ("M0_milp_oracle", "M0 (MILP-1m)", "X", RUST, 52, (9, -3), "left"),
+        ("B1_pol_local_count", "B1", "o", SLATE, 40, (9, -5), "left"),
+        ("B1b_local_est", "B1b", "^", BLUE, 44, (-7, 7), "right"),
+        ("B3_p2c_policy", "P2C (B3)", "v", PURPLE, 48, (0, -14), "center"),
+        ("B2_jsq_policy", "JSQ (B2)", "s", AMBER, 46, (-8, -13), "right"),
+    ]
+    for arm, label, mk, col, sz, offset, ha in points:
+        row = means.loc[arm]
+        a.scatter(row.carbon_per_1k, row.water_per_1k, s=sz, c=col, marker=mk, zorder=4, edgecolors="white", linewidths=0.5)
+        a.annotate(
+            label, (row.carbon_per_1k, row.water_per_1k),
+            xytext=offset, textcoords="offset points",
+            fontsize=7.3, weight="bold" if arm == ECO else "normal",
+            color=col if arm in (ECO, "M0_milp_oracle") else INK, ha=ha,
         )
-
-    def draw_arrow(
-        p0: tuple[float, float], p1: tuple[float, float],
-        color: str = "#1f2937", ls: str = "-", lw: float = 1.2, rad: float = 0.0,
-    ) -> None:
-        arr = FancyArrowPatch(
-            p0, p1,
-            arrowstyle="-|>,head_length=4.8,head_width=2.8",
-            connectionstyle=f"arc3,rad={rad}",
-            color=color, linestyle=ls, linewidth=lw, zorder=5,
-        )
-        ax.add_patch(arr)
-
-    # Top row (y = 3.04 .. 4.17, h = 1.13)
-    # 1. TL: AI Request r
-    draw_box(
-        0.18, 3.04, 2.62, 1.13,
-        "1. AI-Agent Request $r$",
-        "VRAM $m_r$, deadline $\\mathrm{SLO}_r$, est. $\\hat{T}_r$\nTier $d_r$, zones $R_r$, TEE flag $\\tau_r$",
-        fc="#f3f4f6", ec="#4b5563",
-    )
-    # 2. TC: Two-Stage Fail-Closed Policy Gate
-    draw_box(
-        3.56, 3.04, 2.98, 1.13,
-        "2. Fail-Closed Policy Gate",
-        "$S_1(r): H(i,r) \\wedge G(i,r) \\wedge \\mathrm{SLO}(i,r)$\nIf $S_1=\\emptyset$, relax $\\mathrm{SLO}$ only $\\rightarrow S_2(r)$",
-        fc="#eef2ff", ec="#3730a3", title_color="#1e1b4b",
-    )
-    # 3. TR: Scale-Invariant EcoScore
-    draw_box(
-        7.30, 3.04, 2.62, 1.13,
-        "3. Scale-Invariant Score",
-        "Fixed $(C_{\\max}, W_{\\max}, P_{\\max})$, $\\tilde{L}_{i,r}$\n$i^* = \\arg\\min_{S(r)}\\, \\mathrm{EcoScore}_{i,r}$",
-        fc="#ecfdf5", ec="#047857", title_color="#064e3b",
+    a.annotate("Lower is better", xy=(335, 54.18), xytext=(395, 54.12),
+               fontsize=7.3, style="italic", color=GREEN,
+               arrowprops=dict(arrowstyle="-|>", lw=0.95, color=GREEN))
+    a.set(
+        title="(a) Policy-Safe Carbon–Water Trade-Off (Borg)",
+        xlabel="Operational Carbon (g CO$_2$e / 1k placements)",
+        ylabel="Stress-Weighted Water (L / 1k)",
+        xlim=(320, 505), ylim=(53.80, 60.00),
     )
 
-    # Bottom row (y = 0.70 .. 1.83, h = 1.13)
-    # 4. BL: Decoupled State Synchronizer T
-    draw_box(
-        0.18, 0.70, 2.62, 1.13,
-        "State Synchronizer $\\mathcal{T}$",
-        "Local est. slots $\\{\\hat{t}_{i,k}\\}$ (no true $T_r$)\nMidpoint $\\Delta t_{i,r}$; 60 s poll + drought push",
-        fc="#fffbeb", ec="#b45309", title_color="#78350f",
+    dur = pd.read_csv(DATA / "sensitivity_duration.csv")
+    summary = dur.groupby("sigma_t").slo_over_admitted_pct.agg(["mean", "min", "max"])
+    x = 100.0 * summary.index.to_numpy()
+    b.fill_between(x, summary["min"], summary["max"], color=BLUE, alpha=0.14, label="10-day min–max range")
+    b.plot(x, summary["mean"], "o-", color=BLUE, lw=1.6, ms=5, label="10-day mean SLO")
+    for xi, yi in zip(x, summary["mean"]):
+        b.annotate(f"{yi:.2f}%", (xi, yi), xytext=(0, 7), textcoords="offset points",
+                   ha="center", fontsize=7.2, color=INK)
+    b.set(
+        xticks=x, ylim=(95.5, 100.6), xlim=(-8, 66),
+        title="(b) EcoTrust Runtime-Noise Sensitivity",
+        xlabel="Runtime Prediction Noise $\\sigma_T$ (%)",
+        ylabel="Admitted-Request SLO (%)",
     )
-    # 5. BC: Keyed HMAC-SHA256 Audit Log
-    draw_box(
-        3.56, 0.70, 2.98, 1.13,
-        "5. Keyed HMAC-SHA256 Log",
-        "$\\mathrm{HMAC}_K(r_{\\mathrm{id}})[:16]$ + $\\mathrm{prev\\_hash}$\nChained JSONL + batched $\\mathrm{fsync}$",
-        fc="#fdf4ff", ec="#86198f", title_color="#581c87",
+    b.legend(loc="lower left")
+    save(fig, "fig2_ecotrust_pareto")
+
+
+def governance():
+    """Fig. 3: Wide 1x2 Drought-transition probes (480/delay) & local decision/audit latency."""
+    fig, (a, b) = plt.subplots(1, 2, figsize=(7.25, 2.65), layout="constrained")
+    fig.get_layout_engine().set(w_pad=0.16)
+    for ax in (a, b):
+        ax.grid(axis="x", visible=False)
+
+    probes = pd.read_csv(DATA / "transition_probes.csv")
+    same = probes[probes.propagation_ms == probes.quote_ms]
+    rates = same.groupby(["propagation_ms", "recheck"]).violation.mean().unstack() * 100.0
+    x = np.arange(len(rates))
+    a.bar(x, rates[False], width=0.50, color=RUST, label="Without commit recheck")
+    a.plot(x, rates[True], "D-", ms=5.5, lw=1.5, color=GREEN, zorder=5, label="With atomic commit recheck (0%)")
+    for idx, val in enumerate(rates[False]):
+        y_pos = val + (3.2 if val == 0 else 1.4)
+        a.text(idx, y_pos, f"{val:.2f}%", ha="center", va="bottom", fontsize=7.3, color=INK)
+    a.set(
+        title="(a) Drought-Transition Probes (480/setting)",
+        xlabel="WAN Propagation & Quote Delay Each (ms)",
+        ylabel="Policy Violations (% of probes)",
+        ylim=(-2.5, 46), xticks=x, xticklabels=rates.index.astype(str),
     )
-    # 6. BR: GPU Cluster Dispatch & Execution
-    draw_box(
-        7.30, 0.70, 2.62, 1.13,
-        "4. GPU Dispatch ($i^*$)",
-        "Advance $\\mathcal{T}$ slot by $\\hat{T}_r$ (online)\nExecute on site $i^*$ with true $T_r$",
-        fc="#eff6ff", ec="#1d4ed8", title_color="#1e3a8a",
+    a.legend(loc="upper left")
+
+    io = pd.read_csv(DATA / "audit_io_overhead.csv")
+    xi = np.arange(len(io))
+    b1 = b.bar(xi - 0.19, io.median_ms, 0.35, label="Median", color=GREEN)
+    b2 = b.bar(xi + 0.19, io.p99_ms, 0.35, label="99th percentile ($p_{99}$)", color=BLUE)
+    b.bar_label(b1, fmt="%.3f", padding=2.5, fontsize=7.0)
+    b.bar_label(b2, fmt="%.3f", padding=2.5, fontsize=7.0)
+    b.set(
+        xticks=xi, xticklabels=["In-Memory\nHMAC", "Buffered\nJSONL", "Batched\nfsync / 100"],
+        title="(b) Local Decision & Audit I/O (14,927 rec.)",
+        ylabel="Decision Time (ms)", ylim=(0, 0.80),
     )
-
-    # Planar, non-crossing arrows & labels with generous clearance around all blocks
-    # (a) Request -> Fail-Closed Gate
-    draw_arrow((2.84, 3.60), (3.52, 3.60), color="#374151", lw=1.35)
-
-    # (b) Fail-Closed Gate -> Scale-Invariant EcoScore (when S(r) != empty)
-    draw_arrow((6.58, 3.60), (7.26, 3.60), color="#047857", lw=1.4)
-    ax.text(6.92, 3.79, "$S(r)\\neq\\emptyset$", ha="center", va="bottom", fontsize=7.9, fontweight="bold", color="#047857")
-
-    # (c) Scale-Invariant EcoScore -> GPU Dispatch
-    draw_arrow((8.61, 3.00), (8.61, 1.87), color="#1d4ed8", lw=1.4)
-    ax.text(8.76, 2.44, "Best site $i^*$", ha="left", va="center", fontsize=7.9, fontweight="bold", color="#1d4ed8")
-
-    # (d) Fail-Closed Gate -> Keyed HMAC Audit Log (Fail-Closed Reject when S2(r) == empty)
-    draw_arrow((5.05, 3.00), (5.05, 1.87), color="#b91c1c", ls="--", lw=1.35)
-    rej_badge = FancyBboxPatch(
-        (3.85, 2.25), 2.40, 0.37,
-        boxstyle="round,pad=0.02,rounding_size=0.08",
-        facecolor="#fef2f2", edgecolor="#b91c1c", linewidth=1.0, linestyle="--", zorder=6,
-    )
-    ax.add_patch(rej_badge)
-    ax.text(5.05, 2.435, "$S_2(r)=\\emptyset$: Fail-Closed Reject", ha="center", va="center", fontsize=7.5, fontweight="bold", color="#991b1b", zorder=7)
-
-    # (e) GPU Dispatch -> Keyed HMAC Audit Log (Admitted placement record)
-    draw_arrow((7.26, 1.27), (6.58, 1.27), color="#86198f", lw=1.35)
-    ax.text(6.92, 1.45, "Log $i^*$", ha="center", va="bottom", fontsize=7.7, color="#6b21a8", fontweight="bold")
-
-    # (f) State Synchronizer T -> Gate (pure orthogonal Manhattan routing, generous clearance)
-    ax.plot([1.49, 1.49, 3.18, 3.18, 3.50], [1.87, 2.44, 2.44, 3.24, 3.24], color="#b45309", lw=1.3, zorder=2)
-    draw_arrow((3.36, 3.24), (3.52, 3.24), color="#b45309", lw=1.3)
-    ax.text(
-        2.33, 2.52, "$\\hat{q}_i$, live $G(i,r)$",
-        ha="center", va="bottom", fontsize=7.7, color="#92400e", fontweight="bold",
-    )
-
-    # T -> EcoScore (spacious outer dash-dot top rail at x = -0.26, y = 4.56)
-    ax.plot([0.14, -0.26, -0.26, 8.61, 8.61], [1.27, 1.27, 4.56, 4.56, 4.21], color="#b45309", lw=1.25, ls="-.", zorder=2)
-    draw_arrow((8.61, 4.35), (8.61, 4.21), color="#b45309", lw=1.25)
-    ax.text(5.05, 4.64, "Midpoint projections $(\\widehat{\\mathrm{CI}}_i, \\widehat{\\mathrm{WI}}_i, \\hat{q}_i, \\hat{p}_i, \\hat{R}_i)$ from $\\mathcal{T}$", ha="center", va="bottom", fontsize=7.8, color="#92400e", fontweight="bold")
-
-    # (g) Spacious bottom dotted feedback rail: GPU Dispatch -> State Synchronizer T (y = 0.24, label cleanly below)
-    ax.plot([8.61, 8.61, 1.49, 1.49], [0.66, 0.24, 0.24, 0.62], color="#1d4ed8", lw=1.3, ls=":", zorder=2)
-    draw_arrow((1.49, 0.48), (1.49, 0.66), color="#1d4ed8", lw=1.3)
-    ax.text(5.05, 0.14, "Advance local slot by $\\hat{T}_r$ (non-clairvoyant) + record $(C, W, q)$ MAE feedback", ha="center", va="top", fontsize=7.8, color="#1e3a8a", fontweight="bold")
-
-    plt.tight_layout(pad=0.18)
-    _save_both(fig, "fig0_ecotrust_architecture")
+    b.legend(loc="upper left")
+    save(fig, "fig3_policy_and_overhead")
 
 
-def main() -> None:
-    plt.rcParams.update(
-        {
-            "pdf.fonttype": 42,
-            "ps.fonttype": 42,
-            "font.family": "serif",
-            "font.serif": ["Times New Roman", "STIXGeneral", "DejaVu Serif"],
-            "mathtext.fontset": "stix",
-            "font.size": 8.0,
-            "axes.labelsize": 8.0,
-            "axes.titlesize": 8.4,
-            "legend.fontsize": 6.6,
-            "xtick.labelsize": 7.2,
-            "ytick.labelsize": 7.4,
-            "figure.dpi": 300,
-        }
-    )
+def latency(borg, ali):
+    """Fig. 4: Wide 1x2 Borg tail latency across comparators & Alibaba active-day p99 breakdown."""
+    fig, (a, b) = plt.subplots(1, 2, figsize=(7.25, 2.70), layout="constrained")
+    fig.get_layout_engine().set(w_pad=0.14)
+    a.grid(axis="x", visible=False)
 
-    _build_architecture_figure()
-
-    # ------------------------------------------------------------------
-    # Fig 1: WaterWise Reproduction (Single-axis % savings + Borg/Alibaba audit)
-    # ------------------------------------------------------------------
-    bdf = pd.read_csv(ROOT / "results" / "baseline" / "baseline_summary.csv")
-    fig, axes = plt.subplots(1, 2, figsize=(7.1, 2.25))
-
-    borg_base = bdf[
-        (bdf["trace"] == "borg") & (bdf["optimizer"] == "base") & (bdf["trace_order"] == "os_listdir")
+    order = [
+        ("A2_current_policy", "A2\nPol-60s", "#9aa7b4"),
+        ("B1_pol_local_count", "B1\nCnt", SLATE),
+        ("M0_milp_oracle", "M0\n1-min", RUST),
+        (ECO, "A3\nEcoTrust", GREEN),
+        ("B1b_local_est", "B1b\nEst", BLUE),
+        ("B3_p2c_policy", "B3\nP2C", PURPLE),
+        ("B2_jsq_policy", "B2\nJSQ", AMBER),
     ]
-    base_c = float(borg_base["total_carbon"].mean())
-    base_w = float(borg_base["total_water"].mean())
-    ww_sweep = bdf[
-        (bdf["trace"] == "borg")
-        & (bdf["optimizer"] == "waterwise")
-        & (bdf["seed"] == 40)
-        & (bdf["trace_order"] == "os_listdir")
-    ].sort_values("threshold")
-
-    c_sav = (1.0 - ww_sweep["total_carbon"] / base_c) * 100.0
-    w_sav = (1.0 - ww_sweep["total_water"] / base_w) * 100.0
-
-    ax1 = axes[0]
-    ax1.plot(ww_sweep["threshold"], c_sav, "o-", color="#1f77b4", lw=1.6, ms=4.5, label="Carbon reduction (%)")
-    ax1.plot(ww_sweep["threshold"], w_sav, "s--", color="#2ca02c", lw=1.6, ms=4.5, label="Water reduction (%)")
-    ax1.set_xticks([0.25, 0.50, 0.75, 1.00])
-    ax1.set_ylim(10, 38)
-    ax1.set_xlabel("Delay Tolerance Threshold ($\\theta$)")
-    ax1.set_ylabel("Reduction vs. Base (%)")
-    ax1.set_title("(a) Borg Delay Sweep (Shared Scale)")
-    ax1.grid(True, linestyle=":", alpha=0.5)
-    ax1.legend(loc="lower right", frameon=True)
-
-    ax2 = axes[1]
-    groups = [
-        ("Borg\nBase\n(n=3)", borg_base),
-        ("Borg\nWW\n(n=3)", bdf[(bdf["trace"] == "borg") & (bdf["optimizer"] == "waterwise") & (bdf["threshold"] == 0.5) & (bdf["trace_order"] == "os_listdir")]),
-        ("Ali-35\nBase\n(n=3)", bdf[(bdf["trace"] == "alibaba") & (bdf["optimizer"] == "base") & (bdf["node_capacity"] == 35)]),
-        ("Ali-35\nWW\n(n=3)", bdf[(bdf["trace"] == "alibaba") & (bdf["optimizer"] == "waterwise") & (bdf["node_capacity"] == 35)]),
-        ("Ali-260\nBase\n(n=1)", bdf[(bdf["trace"] == "alibaba") & (bdf["optimizer"] == "base") & (bdf["node_capacity"] == 260)]),
-        ("Ali-260\nWW\n(n=1)", bdf[(bdf["trace"] == "alibaba") & (bdf["optimizer"] == "waterwise") & (bdf["node_capacity"] == 260)]),
-    ]
-    x = np.arange(len(groups))
-    c_means = [float(g[1]["carbon_per_job"].mean()) for g in groups]
-    c_stds = [0.0 if len(g[1]) <= 1 else float(g[1]["carbon_per_job"].std()) for g in groups]
-    ax2.bar(
-        x, c_means, yerr=c_stds, capsize=2.5, width=0.56,
-        color=["#7f7f7f", "#1f77b4", "#7f7f7f", "#ff7f0e", "#7f7f7f", "#2ca02c"],
+    av = borg.groupby("arm").p99_latency_s.mean()
+    vals = [av.loc[k] for k, _, _ in order]
+    x = np.arange(len(order))
+    bars = a.bar(x, vals, color=[c for _, _, c in order], width=0.60)
+    a.bar_label(bars, fmt="%.1f", padding=2.5, fontsize=7.0)
+    a.set(
+        title="(a) Congested Borg Tail Latency (10 Days)",
+        ylabel="Mean Block $p_{99}$ Latency (s)",
+        ylim=(0, 182), xticks=x,
     )
-    ax2.set_xticks(x)
-    ax2.set_xticklabels([g[0] for g in groups], fontsize=6.8)
-    ax2.set_ylabel("Carbon per Job (gCO$_2$e/job)")
-    ax2.set_title("(b) Borg & Alibaba Capacity Audit")
-    ax2.grid(True, axis="y", linestyle=":", alpha=0.5)
+    a.set_xticklabels([lbl for _, lbl, _ in order], fontsize=7.1)
 
-    plt.tight_layout()
-    _save_both(fig, "fig1_waterwise_baseline")
-
-    # ------------------------------------------------------------------
-    # Load 10-day v2 outputs
-    # ------------------------------------------------------------------
-    df = pd.read_csv(V2_DIR / "runs_10day.csv")
-    dur_df = pd.read_csv(V2_DIR / "sensitivity_duration.csv")
-    io_df = pd.read_csv(V2_DIR / "audit_io_overhead.csv")
-
-    bc = df[df["scenario"] == "borg_congested"]
-    ac = df[df["scenario"] == "alibaba_congested"]
-
-    # ------------------------------------------------------------------
-    # Fig 2: Policy-Safe Carbon-Water Pareto (w/ MILP Oracle) & Duration-Error Sensitivity
-    # ------------------------------------------------------------------
-    fig, axes = plt.subplots(1, 2, figsize=(7.1, 2.35))
-    ax = axes[0]
-    pareto_arms = [
-        ("M0_milp_oracle", "MILP-Oracle", "*", "#000000", 8.0),
-        ("A3_ecotrust_dt", "EcoTrust", "o", "#1f77b4", 5.8),
-        ("B1_pol_local_count", "Pol-LocalCnt", "s", "#ff7f0e", 5.0),
-        ("B2_jsq_policy", "JSQ+Pol", "^", "#17becf", 5.2),
-        ("B3_p2c_policy", "P2C+Pol", "D", "#e377c2", 4.8),
-        ("A2_current_policy", "Pol-60sPoll", "X", "#9467bd", 5.2),
-        ("A5_carbon_only", "C-Only", "v", "#2ca02c", 5.0),
-        ("A5_water_only", "W-Only", "P", "#d62728", 5.0),
+    series = [
+        (ECO, "EcoTrust (A3)", "D", GREEN),
+        ("B1_pol_local_count", "LocalCnt (B1)", "o", SLATE),
+        ("B3_p2c_policy", "P2C (B3)", "v", PURPLE),
+        ("B2_jsq_policy", "JSQ (B2)", "s", AMBER),
     ]
-    for arm, lbl, mk, col, ms in pareto_arms:
-        sub = bc[bc["arm"] == arm]
-        if sub.empty:
-            continue
-        cm, cs = float(sub["carbon_per_1k"].mean()), float(sub["carbon_per_1k"].std()) / max(1.0, np.sqrt(len(sub))) * 1.96
-        wm, ws = float(sub["water_per_1k"].mean()), float(sub["water_per_1k"].std()) / max(1.0, np.sqrt(len(sub))) * 1.96
-        ax.errorbar(cm, wm, xerr=cs, yerr=ws, fmt=mk, color=col, markersize=ms, capsize=2.5, label=lbl, elinewidth=1.0)
-    ax.set_xlabel("Carbon (gCO$_2$e / 1k Req.)")
-    ax.set_ylabel("Water (L / 1k Req.)")
-    ax.set_xlim(160, 505)
-    ax.set_ylim(48.8, 63.0)
-    ax.set_title("(a) 10-Day Policy-Safe Frontier (Borg Cong.)")
-    ax.grid(True, linestyle=":", alpha=0.5)
-    ax.legend(
-        loc="lower left",
-        fontsize=5.5,
-        ncol=2,
-        frameon=True,
-        framealpha=0.92,
-        handletextpad=0.35,
-        columnspacing=0.65,
-        borderpad=0.3,
+    for arm, lbl, mk, col in series:
+        dvals = ali[ali.arm == arm].groupby("day").p99_latency_s.mean()
+        b.plot(dvals.index + 1, dvals.values, marker=mk, ms=4.2, lw=1.35, label=lbl, color=col)
+    b.annotate("Day 1 burst\n(302 min)", xy=(1.08, 6200), xytext=(2.15, 1150),
+               fontsize=7.2, color=RUST,
+               arrowprops=dict(arrowstyle="-|>", lw=0.85, color=RUST))
+    b.set(
+        yscale="log", xticks=range(1, 9), ylim=(42, 22000),
+        xlabel="Active Alibaba Day (Days 9–10 Zero-Padded)",
+        ylabel="Mean Block $p_{99}$ (s, log scale)",
+        title="(b) Alibaba Active-Day Tail Latency",
     )
+    b.legend(loc="upper right", ncol=2, columnspacing=0.7, handletextpad=0.3, fontsize=7.2)
+    save(fig, "fig4_volatile_congested")
 
-    # Panel (b): Service-time estimation error sweep (sigma_T = 0%..60%)
-    ax = axes[1]
-    sigmas = sorted(dur_df["sigma_t"].unique())
-    q_m = [float(dur_df[dur_df["sigma_t"] == s]["mean_queue_wait_s"].mean()) for s in sigmas]
-    q_ci = [float(dur_df[dur_df["sigma_t"] == s]["mean_queue_wait_s"].std()) / np.sqrt(10) * 1.96 for s in sigmas]
-    slo_m = [float(dur_df[dur_df["sigma_t"] == s]["slo_over_admitted_pct"].mean()) for s in sigmas]
-    slo_ci = [float(dur_df[dur_df["sigma_t"] == s]["slo_over_admitted_pct"].std()) / np.sqrt(10) * 1.96 for s in sigmas]
-    pct_x = [int(round(s * 100)) for s in sigmas]
 
-    slo_yerr = np.vstack([slo_ci, [min(ci, 100.0 - m) for m, ci in zip(slo_m, slo_ci)]])
-    ax.errorbar(pct_x, slo_m, yerr=slo_yerr, fmt="o-", color="#1f77b4", lw=1.6, capsize=2.5, label="SLO|Admitted (%)")
-    ax.set_xlabel("LLM Duration Estimation Error $\\sigma_T$ (%)")
-    ax.set_ylabel("SLO over Admitted (%)", color="#1f77b4")
-    ax.set_xticks(pct_x)
-    ax.set_ylim(max(85.0, min(slo_m) - 2.0), 100.5)
-    ax.grid(True, linestyle=":", alpha=0.5)
-    ax_r = ax.twinx()
-    ax_r.errorbar(pct_x, q_m, yerr=q_ci, fmt="s--", color="#d62728", lw=1.4, capsize=2.5, label="Mean Queue (s)")
-    ax_r.set_ylabel("Mean Queue Wait (s)", color="#d62728")
-    ax_r.set_ylim(0.0, max(1.0, max(q_m) * 1.6))
-    ax.set_title("(b) Robustness to Unknown LLM Runtimes")
-    l1, lb1 = ax.get_legend_handles_labels()
-    l2, lb2 = ax_r.get_legend_handles_labels()
-    ax.legend(l1 + l2, lb1 + lb2, loc="lower left", fontsize=6.3, frameon=True)
+def azure():
+    """Fig. 5: Wide 1x2 Real Microsoft Azure LLM Trace (19,366 requests) with top shared legend."""
+    az = pd.read_csv(DATA / "sensitivity_azure.csv")
+    fig, (a, b) = plt.subplots(1, 2, figsize=(7.25, 2.85), layout="constrained")
+    fig.get_layout_engine().set(w_pad=0.14)
+    for ax in (a, b):
+        ax.grid(axis="x", visible=False)
 
-    plt.tight_layout()
-    _save_both(fig, "fig2_ecotrust_pareto")
-
-    # ------------------------------------------------------------------
-    # Fig 3: Governance Violation Breakdown (No Empty Zeros!) & Real Decision/I/O Overhead (Log)
-    # ------------------------------------------------------------------
-    fig, axes = plt.subplots(1, 2, figsize=(7.1, 2.25))
-
-    ax = axes[0]
-    v_arms = [
-        ("A1_round_robin", "A1\n(RR)"),
-        ("A1b_dt_no_policy", "A1b\n(NoPol)"),
-        ("A2_current_policy", "Pol-60s\n(Drift)"),
-        ("A4_stale_dt", "Stale\n(Drift)"),
-        ("A3_ecotrust_dt", "EcoTrust\n(Sync)"),
+    cfgs = [
+        ("8site_78gpu_v50_causal", "8-Site Mod.\n($\\rho=0.38$)"),
+        ("8site_23gpu_v100_causal", "8-Site Cong.\n($\\rho=0.78$)"),
+        ("5site_17gpu_v150_causal", "5-Site Cloud\n($\\rho=0.83$)"),
+        ("8site_23gpu_v100_biased128", "Biased 128\n($\\rho=0.78$)"),
     ]
-    vx = np.arange(len(v_arms))
-    res_v = [float(bc[bc["arm"] == a]["viol_residency"].mean()) for a, _ in v_arms]
-    att_v = [float(bc[bc["arm"] == a]["viol_attestation"].mean()) for a, _ in v_arms]
-    drt_v = [float(bc[bc["arm"] == a]["viol_drought"].mean()) for a, _ in v_arms]
-    ax.bar(vx, res_v, 0.55, label="Residency", color="#d62728")
-    ax.bar(vx, att_v, 0.55, bottom=res_v, label="Missing TEE", color="#ff7f0e")
-    ax.bar(vx, drt_v, 0.55, bottom=np.array(res_v) + np.array(att_v), label="Aqueduct Drought", color="#9467bd")
-    for idx_i, (rv, av, dv) in enumerate(zip(res_v, att_v, drt_v)):
-        tot = rv + av + dv
-        lbl_txt = "0.0" if tot < 0.05 else (f"{tot:.1f}" if tot < 10.0 else f"{tot:.0f}")
-        ax.text(idx_i, tot + max(res_v) * 0.03, lbl_txt, ha="center", va="bottom", fontsize=6.6, fontweight="bold")
-    ax.set_xticks(vx)
-    ax.set_xticklabels([lbl for _, lbl in v_arms], fontsize=6.8)
-    ax.set_ylabel("Predicate Breaches / Day")
-    ax.set_ylim(0, max(np.array(res_v) + np.array(att_v) + np.array(drt_v)) * 1.18)
-    ax.set_title("(a) Governance Breaches by Predicate (Borg)")
-    ax.grid(True, axis="y", linestyle=":", alpha=0.5)
-    ax.legend(loc="upper right", fontsize=6.0, frameon=True)
-
-    # Panel (b): Log-scale Per-Request Latency (Online + Disk I/O vs. MILP Oracles)
-    import json
-    meta = json.loads((V2_DIR / "run_metadata.json").read_text(encoding="utf-8"))
-    ax = axes[1]
-    mem_med = float(io_df[io_df["mode"] == "memory"]["median_ms"].iloc[0])
-    mem_p99 = float(io_df[io_df["mode"] == "memory"]["p99_ms"].iloc[0])
-    buf_med = float(io_df[io_df["mode"] == "buffered"]["median_ms"].iloc[0])
-    buf_p99 = float(io_df[io_df["mode"] == "buffered"]["p99_ms"].iloc[0])
-    fsy_med = float(io_df[io_df["mode"] == "fsync"]["median_ms"].iloc[0])
-    fsy_p99 = float(io_df[io_df["mode"] == "fsync"]["p99_ms"].iloc[0])
-    orc_med = float(bc[bc["arm"] == "M0_milp_oracle"]["median_decision_ms"].mean())
-    orc_p99 = float(bc[bc["arm"] == "M0_milp_oracle"]["p99_decision_ms"].mean())
-    cbc_med = float(meta["cbc_med_ms_per_req"])
-    cbc_p99 = float(meta["cbc_p99_ms_per_req"])
-
-    oh_labels = ["EcoTrust\n(RAM)", "EcoTrust\n(JSONL)", "EcoTrust\n(fsync)", "MILP\n(HiGHS)", "MILP\n(CBC)"]
-    meds = [mem_med, buf_med, fsy_med, orc_med, cbc_med]
-    p99s = [mem_p99, buf_p99, fsy_p99, orc_p99, cbc_p99]
-    ox = np.arange(len(oh_labels))
-    bw = 0.36
-    ax.bar(ox - bw / 2, meds, bw, label="Median (ms)", color="#2ca02c")
-    ax.bar(ox + bw / 2, p99s, bw, label="$p_{99}$ (ms)", color="#1f77b4")
-    ax.set_yscale("log")
-    ax.set_xticks(ox)
-    ax.set_xticklabels(oh_labels, fontsize=6.6)
-    ax.set_ylabel("Decision Latency (ms, log)")
-    ax.set_ylim(0.05, 80.0)
-    ax.set_title("(b) Online + Audit I/O vs. MILP Solvers")
-    ax.grid(True, axis="y", which="both", linestyle=":", alpha=0.45)
-    ax.legend(loc="upper left", fontsize=6.0, frameon=True)
-
-    plt.tight_layout()
-    _save_both(fig, "fig3_policy_and_overhead")
-
-    # ------------------------------------------------------------------
-    # Fig 4: Congested Tail Latency & Split SLO-over-Admitted (Borg vs Alibaba)
-    # ------------------------------------------------------------------
-    fig, axes = plt.subplots(1, 2, figsize=(7.1, 2.30))
-    cmp_arms = [
-        ("M0_milp_oracle", "MILP\nOracle"),
-        ("A3_ecotrust_dt", "EcoTrust"),
-        ("B1_pol_local_count", "Local\nCnt"),
-        ("B2_jsq_policy", "JSQ\n+Pol"),
-        ("B3_p2c_policy", "P2C\n+Pol"),
-        ("A2_current_policy", "Pol-60s"),
-        ("A4_stale_dt", "Stale"),
+    arms = [
+        (ECO, "EcoTrust (A3)", GREEN),
+        ("B1_pol_local_count", "LocalCnt (B1)", SLATE),
+        ("B1b_local_est", "LocalEst (B1b)", BLUE),
+        ("B3_p2c_policy", "P2C (B3)", PURPLE),
+        ("B2_jsq_policy", "JSQ (B2)", AMBER),
     ]
-    cx = np.arange(len(cmp_arms))
-    cw = 0.36
+    x = np.arange(len(cfgs))
+    w = 0.155
+    handles, labels = [], []
+    for idx, (arm, lbl, col) in enumerate(arms):
+        offset = (idx - 2.0) * w
+        sub = az[az.arm == arm].set_index("config")
+        c_vals = [sub.loc[c, "carbon_per_1k"] for c, _ in cfgs]
+        s_vals = [sub.loc[c, "slo_over_admitted_pct"] for c, _ in cfgs]
+        bar_a = a.bar(x + offset, c_vals, width=w * 0.90, color=col, label=lbl)
+        b.bar(x + offset, s_vals, width=w * 0.90, color=col)
+        handles.append(bar_a)
+        labels.append(lbl)
 
-    ax = axes[0]
-    p95_m = [float(bc[bc["arm"] == a]["p95_latency_s"].mean()) for a, _ in cmp_arms]
-    p95_e = [float(bc[bc["arm"] == a]["p95_latency_s"].std()) / np.sqrt(max(1, len(bc[bc["arm"] == a]))) * 1.96 for a, _ in cmp_arms]
-    p99_m = [float(bc[bc["arm"] == a]["p99_latency_s"].mean()) for a, _ in cmp_arms]
-    p99_e = [float(bc[bc["arm"] == a]["p99_latency_s"].std()) / np.sqrt(max(1, len(bc[bc["arm"] == a]))) * 1.96 for a, _ in cmp_arms]
-    ax.bar(cx - cw / 2, p95_m, cw, yerr=p95_e, capsize=2, label="$p_{95}$ Latency", color="#1f77b4")
-    ax.bar(cx + cw / 2, p99_m, cw, yerr=p99_e, capsize=2, label="$p_{99}$ Latency", color="#d62728")
-    ax.set_yscale("log")
-    ax.set_ylim(30, 1400)
-    ax.set_xticks(cx)
-    ax.set_xticklabels([l for _, l in cmp_arms], fontsize=6.6)
-    ax.set_ylabel("Tail Latency (s, log)")
-    ax.set_title("(a) Borg Congested 10-Day Tail Latency")
-    ax.grid(True, axis="y", which="both", linestyle=":", alpha=0.45)
-    ax.legend(loc="upper left", fontsize=6.2, frameon=True)
+    a.set(
+        xticks=x, ylabel="Operational Carbon (g CO$_2$e / 1k)", ylim=(0, 290),
+        title="(a) Real Azure LLM Trace: Carbon Footprint",
+    )
+    a.set_xticklabels([lbl for _, lbl in cfgs], fontsize=7.2)
 
-    ax = axes[1]
-    sb_m = [float(bc[bc["arm"] == a]["slo_over_admitted_pct"].mean()) for a, _ in cmp_arms]
-    sb_e = [float(bc[bc["arm"] == a]["slo_over_admitted_pct"].std()) / np.sqrt(max(1, len(bc[bc["arm"] == a]))) * 1.96 for a, _ in cmp_arms]
-    sa_m = [float(ac[ac["arm"] == a]["slo_over_admitted_pct"].mean()) for a, _ in cmp_arms]
-    sa_e = [float(ac[ac["arm"] == a]["slo_over_admitted_pct"].std()) / np.sqrt(max(1, len(ac[ac["arm"] == a]))) * 1.96 for a, _ in cmp_arms]
-    sb_yerr = np.vstack([sb_e, [min(e, 100.0 - m) for m, e in zip(sb_m, sb_e)]])
-    sa_yerr = np.vstack([sa_e, [min(e, 100.0 - m) for m, e in zip(sa_m, sa_e)]])
-    ax.bar(cx - cw / 2, sb_m, cw, yerr=sb_yerr, capsize=2, label="Borg Congested", color="#2ca02c")
-    ax.bar(cx + cw / 2, sa_m, cw, yerr=sa_yerr, capsize=2, label="Alibaba Congested", color="#9467bd")
-    ax.set_xticks(cx)
-    ax.set_xticklabels([l for _, l in cmp_arms], fontsize=6.6)
-    ax.set_ylabel("SLO over Admitted (%)")
-    ax.set_ylim(0, 115)
-    ax.set_title("(b) SLO Attainment over Admitted Requests")
-    ax.grid(True, axis="y", linestyle=":", alpha=0.5)
-    ax.legend(loc="upper right", ncol=2, fontsize=6.2, frameon=True)
+    b.set(
+        xticks=x, ylabel="Admitted-Request SLO (%)", ylim=(0, 112),
+        title="(b) Real Azure LLM Trace: Admitted SLO",
+    )
+    b.set_xticklabels([lbl for _, lbl in cfgs], fontsize=7.2)
 
-    plt.tight_layout()
-    _save_both(fig, "fig4_volatile_congested")
-    print("Generated all 5 redesigned IEEE figures in", FIG_DIR, "and synced to", PAPER_DIR)
+    fig.legend(handles, labels, loc="outside upper center", ncol=5, frameon=False,
+               columnspacing=1.0, handletextpad=0.4, fontsize=7.5)
+    save(fig, "fig5_azure_llm")
+
+
+def main():
+    frame = pd.read_csv(DATA / "runs_10day.csv")
+    borg = frame[frame.scenario == "borg_congested"]
+    ali = frame[frame.scenario == "alibaba_congested"]
+    architecture()
+    baseline()
+    footprint(borg)
+    governance()
+    latency(borg, ali)
+    azure()
+    print("Generated all 6 polished IEEE figures (PDF + PNG) in", OUT)
 
 
 if __name__ == "__main__":

@@ -9,8 +9,8 @@ import random
 
 from .models import SiteState
 
-TwinMode = Literal["lookahead", "current", "local_count", "stale", "noisy"]
-VALID_TWIN_MODES = ("lookahead", "current", "local_count", "stale", "noisy")
+TwinMode = Literal["lookahead", "midpoint_only", "queue_only", "sync_no_trend", "current", "local_count", "local_est", "stale", "noisy"]
+VALID_TWIN_MODES = ("lookahead", "midpoint_only", "queue_only", "sync_no_trend", "current", "local_count", "local_est", "stale", "noisy")
 
 
 @dataclass
@@ -73,6 +73,7 @@ class LightweightDigitalTwin:
         self._est_slots: Dict[str, List[float]] = {}
         # Lightweight dispatch counter for fair Pol-LocalCount baseline (no runtime estimates)
         self._local_dispatched: Dict[str, int] = {}
+        self._local_overflow_work_s: Dict[str, float] = {}
         self._polled_q: Dict[str, float] = {}
         self._polled_free: Dict[str, int] = {}
 
@@ -86,7 +87,6 @@ class LightweightDigitalTwin:
         """Reconcile tracker state against cluster telemetry heartbeat at now_s."""
         for site_id, state in sites.items():
             h = self.histories.setdefault(site_id, SiteHistory())
-            q_wait = state.estimated_queue_wait_s(now_s)
             free_now = state.free_slots(now_s)
 
             # Reconcile estimated slots against current cluster heartbeat snapshot:
@@ -96,8 +96,9 @@ class LightweightDigitalTwin:
             # while keeping active estimated finish times clamped to >= now_s.
             prev_est = self._est_slots.get(site_id)
             cap = state.spec.gpu_capacity
+            q_wait = self.observable_wait(state, now_s, free_now)
             if prev_est is None or len(prev_est) != cap:
-                self._est_slots[site_id] = [now_s] * cap
+                self._est_slots[site_id] = [now_s + q_wait] * (cap - free_now) + [now_s] * free_now
             else:
                 # Reconcile exact free count reported by heartbeat without peeking at true future times
                 busy_true = cap - free_now
@@ -113,6 +114,7 @@ class LightweightDigitalTwin:
                 self._est_slots[site_id] = reconciled
 
             self._local_dispatched[site_id] = 0
+            self._local_overflow_work_s[site_id] = 0.0
             self._polled_q[site_id] = q_wait
             self._polled_free[site_id] = free_now
 
@@ -141,7 +143,10 @@ class LightweightDigitalTwin:
 
     def record_local_dispatch(self, site_id: str, now_s: float, est_duration_s: float) -> None:
         """Advance scheduler-local estimated slot state without inspecting ground-truth SiteState."""
-        self._local_dispatched[site_id] = self._local_dispatched.get(site_id, 0) + 1
+        disp = self._local_dispatched.get(site_id, 0) + 1
+        self._local_dispatched[site_id] = disp
+        if disp > self._polled_free.get(site_id, 0):
+            self._local_overflow_work_s[site_id] = self._local_overflow_work_s.get(site_id, 0.0) + max(0.0, est_duration_s)
         slots = self._est_slots.get(site_id)
         if not slots:
             return
@@ -149,10 +154,19 @@ class LightweightDigitalTwin:
         start_s = max(now_s, slots[idx])
         slots[idx] = start_s + max(0.0, est_duration_s)
 
+    def observable_wait(self, state: SiteState, now_s: float, free_now: int) -> float:
+        if free_now:
+            return 0.0
+        # Fixed half-job residual plus the visible backlog, divided by parallelism.
+        return self.mean_service_prior_s * (state.queued_jobs(now_s) + 0.5) / state.spec.gpu_capacity
+
+    def polled_wait(self, site_id: str) -> float:
+        return self._polled_q[site_id]
+
     def _est_queue_wait_s(self, site_id: str, now_s: float, fallback_state: SiteState) -> float:
         slots = self._est_slots.get(site_id)
         if not slots:
-            return fallback_state.estimated_queue_wait_s(now_s)
+            return self.observable_wait(fallback_state, now_s, fallback_state.free_slots(now_s))
         return max(0.0, min(slots) - now_s)
 
     def _est_free_slots(self, site_id: str, now_s: float, fallback_state: SiteState) -> int:
@@ -168,7 +182,7 @@ class LightweightDigitalTwin:
         current: float,
         horizon_min: float,
     ) -> float:
-        if self.mode in ("current", "local_count") or len(series) < 2:
+        if self.mode in ("current", "local_count", "local_est", "sync_no_trend") or len(series) < 2:
             return current
         if self.mode == "stale":
             idx = max(0, len(series) - 1 - self.stale_lag)
@@ -229,6 +243,17 @@ class LightweightDigitalTwin:
             obs_free = max(0, base_free - dispatched)
             overflow = max(0, dispatched - base_free)
             pred_q = base_q + (overflow * self.mean_service_prior_s) / cap
+        elif self.mode == "local_est":
+            # Intermediate baseline: polled snapshot + local counter using noisy per-request est_service_s (no slot table, no trend)
+            base_q = polled_queue_s if polled_queue_s is not None else est_q
+            base_free = polled_free_slots if polled_free_slots is not None else est_free
+            dispatched = self._local_dispatched.get(site_id, 0)
+            obs_free = max(0, base_free - dispatched)
+            pred_q = base_q + self._local_overflow_work_s.get(site_id, 0.0) / cap
+        elif self.mode in ("sync_no_trend", "midpoint_only"):
+            # Slot-tracking ablation without Eq. (2) midpoint/queue trend projection
+            pred_q = est_q
+            obs_free = est_free
         elif self.mode == "stale":
             idx = max(0, len(h.queue_wait) - 1 - self.stale_lag)
             pred_q = h.queue_wait[idx]
@@ -247,8 +272,11 @@ class LightweightDigitalTwin:
 
         # Execution-midpoint horizon (minutes): aligns forecast horizon with actual job execution!
         exec_horizon_min = (pred_q + 0.5 * max(0.0, est_service_s)) / 60.0
-        pred_ci = self._forecast_series(h.carbon, h.carbon_ema, state.carbon_intensity, exec_horizon_min)
-        pred_wi = self._forecast_series(h.water, h.water_ema, state.water_intensity, exec_horizon_min)
+        if self.mode == "queue_only":
+            pred_ci, pred_wi = state.carbon_intensity, state.water_intensity
+        else:
+            pred_ci = self._forecast_series(h.carbon, h.carbon_ema, state.carbon_intensity, exec_horizon_min)
+            pred_wi = self._forecast_series(h.water, h.water_ema, state.water_intensity, exec_horizon_min)
 
         if not state.available:
             risk = 1.0

@@ -1,23 +1,11 @@
-"""Full 10-day multi-trace, Constrained-MILP Oracle, credible baselines, and sensitivity suite.
-
-Addresses all methodological rigor requirements:
-  - Uses all 10 real trace days (14,400 min / 240 hr) from vendored WaterWise datasets.
-  - Grounds drought predicates in WRI Aqueduct WSF (>= 0.40) + 90th-pct Meteologix wet-bulb spikes.
-  - Decouples scheduler runtime tracking from ground-truth service times (sigma_T = 0.25 default).
-  - Evaluates Constrained-MILP Oracle (PuLP/CBC), Pol-LocalCount, JSQ+Policy, P2C+Policy, and ablations.
-  - Reports Admission Rate (%) and SLO-over-Admitted (%) separately, plus all 3 MAEs and violation types.
-  - Includes load-matched Alibaba comparison, sigma_T sweep, weight sensitivity, and JSONL/fsync overhead.
-  - Computes 95% bootstrap CIs, Hedges' g effect sizes, and Holm-Bonferroni corrected Wilcoxon tests.
-"""
-
+"""Causal EcoTrust replay and offline MILP benchmarks."""
 from __future__ import annotations
 
-import csv
+from bisect import bisect_right
+from itertools import groupby
 import json
-import math
 import random
 import sys
-import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
@@ -35,7 +23,7 @@ sys.path.insert(0, str(WW_DIR))
 
 import utils as ww_utils  # noqa: E402
 from ecotrust_dt import (  # noqa: E402
-    AIRequest,
+    AIRequest, HashChainedAuditLog, HardPolicyFilter,
     ConstrainedMILPOracle,
     DataClass,
     EcoTrustScheduler,
@@ -60,9 +48,13 @@ ONLINE_ARMS = [
     "A1_round_robin",
     "A1b_dt_no_policy",
     "B1_pol_local_count",
+    "B1b_local_est",
     "B2_jsq_policy",
     "B3_p2c_policy",
     "A2_current_policy",
+    "A3_no_midpoint",
+    "A3_midpoint_only",
+    "A3_queue_only",
     "A3_ecotrust_dt",
     "A4_stale_dt",
     "A4_noisy_dt",
@@ -93,7 +85,6 @@ def load_10day_env_and_drought(total_steps: int = 14400) -> Tuple[
     Milan 0.2981) do not trigger municipal drought caps.
     """
     wsf = ww_utils.get_wsf(CLOUD_REGIONS)
-    pue = 1.2
     ci_m: dict[str, list[float]] = {}
     wi_m: dict[str, list[float]] = {}
     drought_m: dict[str, list[bool]] = {}
@@ -117,8 +108,13 @@ def load_10day_env_and_drought(total_steps: int = 14400) -> Tuple[
         wue_series = _interp_to_minutes(wue_raw, wb_factor, total_steps)
         wb_series = _interp_to_minutes(wb_raw, wb_factor, total_steps)
 
-        ci_m[reg] = ci_series
-        wi_m[reg] = [(wue_series[i] + pue * ew_series[i]) * (1.0 + wsf[reg]) for i in range(total_steps)]
+        for sid, region in CLOUD_MAP.items():
+            if region != reg:
+                continue
+            pue = SITE_PUE[sid]
+            ci_m[sid] = [c * pue for c in ci_series]
+            wi_m[sid] = [(wue + pue * ew) * (1 + wsf[reg])
+                         for wue, ew in zip(wue_series, ew_series)]
 
         p90 = float(np.percentile(wb_series, 90.0))
         wb_p90[reg] = round(p90, 2)
@@ -154,24 +150,18 @@ def _site_env(
 ) -> Tuple[float, float, bool, bool, float]:
     sc = max(0, min(1439, step))
     cname = CLOUD_MAP[site_id]
-    c_val = float(ci_day[cname][sc])
-    w_val = float(wi_day[cname][sc])
+    c_val = float(ci_day[site_id][sc])
+    w_val = float(wi_day[site_id][sc])
     drought = bool(drought_day[cname][sc])
     # Scheduled maintenance / transient regional outage window rotating across days
     outage_start = 660 + (day_idx % 4) * 60
     avail = not (site_id == "oregon-cloud" and outage_start <= sc < outage_start + 60)
     # Peak EU tariff window (15:00-18:20)
     p_mult = 1.5 if (region == "eu" and 900 <= sc < 1100) else 1.0
-    return c_val, w_val, avail, drought, p_mult
+    return c_val, w_val, avail, drought, p_mult * SITE_PUE[site_id]
 
 
-def build_sites(
-    ci_day: dict[str, list[float]],
-    wi_day: dict[str, list[float]],
-    drought_day: dict[str, list[bool]],
-    day_idx: int,
-    congested: bool,
-) -> Dict[str, SiteState]:
+def site_specs(congested: bool) -> dict[str, SiteSpec]:
     rtts = {
         "eu": {"eu": 0.025, "us": 0.115, "apac": 0.160},
         "us": {"eu": 0.115, "us": 0.025, "apac": 0.175},
@@ -211,6 +201,20 @@ def build_sites(
         SiteSpec("oregon-edge", "us", "edge", caps["oregon-edge"], 24.0, True, 1.30, 0.11, {"eu": 0.120, "us": 0.008, "apac": 0.180}),
         SiteSpec("mumbai-edge", "apac", "edge", caps["mumbai-edge"], 24.0, False, 1.35, 0.10, {"eu": 0.165, "us": 0.180, "apac": 0.008}),
     ]
+    return {spec.site_id: spec for spec in specs}
+
+
+SITE_PUE = {sid: spec.pue for sid, spec in site_specs(True).items()}
+
+
+def build_sites(
+    ci_day: dict[str, list[float]],
+    wi_day: dict[str, list[float]],
+    drought_day: dict[str, list[bool]],
+    day_idx: int,
+    congested: bool,
+) -> Dict[str, SiteState]:
+    specs = site_specs(congested).values()
     states: Dict[str, SiteState] = {}
     for sp in specs:
         c_v, w_v, av, dr, pm = _site_env(sp.site_id, sp.region, ci_day, wi_day, drought_day, 0, day_idx)
@@ -225,9 +229,12 @@ def generate_day_workload(
     scenario: ScenarioName,
     duration_noise_std: float = 0.25,
     weight_override: Tuple[float, float, float, float, float] | None = None,
+    fixed_arrival_scale: float | None = None,
     dc_weights_override: Tuple[float, float, float, float] | None = None,
 ) -> list[AIRequest]:
     rng = random.Random(seed * 100 + day_idx)
+    noise = random.Random(100000 + seed * 100 + day_idx)
+    privacy = random.Random(200000 + seed * 100 + day_idx)
     reqs: list[AIRequest] = []
     data_classes = [DataClass.PUBLIC, DataClass.INTERNAL, DataClass.CONFIDENTIAL, DataClass.RESTRICTED]
     dc_weights = list(dc_weights_override) if dc_weights_override is not None else [0.35, 0.30, 0.25, 0.10]
@@ -238,24 +245,27 @@ def generate_day_workload(
     # Match Alibaba daily request scale to Borg congested (~12k-16k/day)
     if scenario == "alibaba_congested":
         mean_raw = max(1.0, float(np.mean(arrivals_day)))
-        scale = min(0.42, 10.2 / mean_raw)
+        scale = fixed_arrival_scale if fixed_arrival_scale is not None else min(0.42, 10.2 / mean_raw)
     else:
         scale = 0.75
 
     req_idx = 0
     for step, raw_n in enumerate(arrivals_day):
+        if raw_n <= 0:
+            continue
         n = max(1, int(round(raw_n * scale)))
         if scenario == "borg_congested" and ((300 <= step < 450) or (900 <= step < 1050)):
             n = int(round(n * 2.0))
         for k in range(n):
-            dc = rng.choices(data_classes, weights=dc_weights, k=1)[0]
+            dc = privacy.choices(data_classes, weights=dc_weights, k=1)[0]
+            attestation_draw = privacy.random()
             src = rng.choices(src_regions, weights=src_weights, k=1)[0]
             if dc in (DataClass.CONFIDENTIAL, DataClass.RESTRICTED):
                 allowed = (src,)
                 attest = True
             elif dc == DataClass.INTERNAL:
                 allowed = (src, "eu") if src != "eu" else ("eu", "us")
-                attest = rng.random() < 0.4
+                attest = attestation_draw < 0.4
             else:
                 allowed = ("eu", "us", "apac")
                 attest = False
@@ -278,7 +288,7 @@ def generate_day_workload(
 
             # Realistic imperfect runtime estimate (unknown LLM output length at arrival!)
             if duration_noise_std > 0.0:
-                mult = max(0.30, min(2.40, 1.0 + rng.gauss(0.0, duration_noise_std)))
+                mult = max(0.30, min(2.40, 1.0 + noise.gauss(0.0, duration_noise_std)))
                 est_svc = svc_s * mult
             else:
                 est_svc = svc_s
@@ -313,7 +323,7 @@ def _summarize_decisions(
     seed: int,
     decs: list[Any],
     dec_times_ms: list[float],
-    audit_ok: bool,
+    audit_ok: bool | None,
     mae: dict[str, float],
     solve_wall_s: float = 0.0,
 ) -> dict[str, Any]:
@@ -340,6 +350,9 @@ def _summarize_decisions(
         "seed": seed,
         "total_requests": n_tot,
         "completed_requests": n_comp,
+        "slo_met_requests": slo_met,
+        "carbon_per_1k_arrivals": tot_c * 1000 / max(1, n_tot),
+        "water_per_1k_arrivals": tot_w * 1000 / max(1, n_tot),
         "rejected_requests": n_tot - n_comp,
         "admission_rate_pct": round(n_comp / max(1, n_tot) * 100.0, 3),
         "slo_over_admitted_pct": round(slo_met / max(1, n_comp) * 100.0, 3),
@@ -366,253 +379,217 @@ def _summarize_decisions(
     }
 
 
-def _run_day_bundle(args: Tuple[Any, ...]) -> list[dict[str, Any]]:
-    """Worker executing all online arms (and optionally MILP oracle & load-matched A1) for one (scenario, day, seed)."""
-    scenario, day_idx, seed, arrivals_day, ci_day, wi_day, drought_day, run_oracle, run_load_matched = args
-    congested = scenario in ("borg_congested", "alibaba_congested")
-    reqs = generate_day_workload(arrivals_day, seed=seed, day_idx=day_idx, scenario=scenario, duration_noise_std=0.25)
+class ReplayDay:
+    """An immutable schedule of environmental observations, independent of dispatch."""
 
-    by_step: dict[int, list[AIRequest]] = {}
-    for r in reqs:
-        by_step.setdefault(r.arrival_step, []).append(r)
+    def __init__(self, day, ci, wi, drought, congested):
+        self.day = day
+        self.ci, self.wi, self.drought = ci, wi, drought
+        self.congested = congested
+        # Draw each transition once, independently of job times, and reuse across arms.
+        rng = random.Random(17001 + day)
+        self.events = {}
+        for region, flags in drought.items():
+            self.events[region] = [
+                (m - 1 + rng.random()) * 60 for m in range(1, len(flags))
+                if flags[m] != flags[m - 1]
+            ]
 
-    def make_env_lookup(sites: Dict[str, SiteState]):
-        def env_lookup(site_id: str, exec_mid_s: float) -> Tuple[float, float]:
-            st_step = max(0, min(1439, int(exec_mid_s // 60.0)))
-            c_v, w_v, _, _, _ = _site_env(site_id, sites[site_id].spec.region, ci_day, wi_day, drought_day, st_step, day_idx)
-            return c_v, w_v
-        return env_lookup
+    def sites(self):
+        return build_sites(self.ci, self.wi, self.drought, self.day, self.congested)
 
-    rows: list[dict[str, Any]] = []
-    admitted_ids_policy: set[str] = set()
+    def restricted(self, sid, now):
+        region = CLOUD_MAP[sid]
+        flips = bisect_right(self.events[region], now)
+        return self.drought[region][0] ^ bool(flips % 2)
+
+    def refresh(self, sites, now):
+        m = int(now // 60)
+        for sid, st in sites.items():
+            c, w, available, _, price = _site_env(
+                sid, st.spec.region, self.ci, self.wi, self.drought, m, self.day)
+            st.carbon_intensity = c
+            st.water_intensity = w
+            st.available = available
+            st.price_multiplier = price
+            st.drought_restricted = self.restricted(sid, now)
+
+    def lookup(self, sid, now):
+        minute = min(1439.0, max(0.0, now / 60))
+        left = int(minute)
+        right = min(1439, left + 1)
+        weight = minute - left
+        c, w = self.ci[sid], self.wi[sid]
+        return (c[left] + weight * (c[right] - c[left]),
+                w[left] + weight * (w[right] - w[left]))
+
+    def evaluate(self, sites, requests, decisions):
+        """Recompute admission violations without using mutable site flags."""
+        for req, dec in zip(requests, decisions, strict=True):
+            if req.request_id != dec.request_id:
+                raise ValueError("Request order changed")
+            sid = dec.selected_site
+            if sid is None:
+                continue
+            spec = sites[sid].spec
+            outage = 660 + (self.day % 4) * 60
+            if spec.gpu_memory_gb < req.gpu_memory_gb or (
+                sid == "oregon-cloud" and outage <= req.arrival_step < outage + 60
+            ):
+                raise ValueError(f"Hardware mismatch for {req.request_id} at {sid}")
+            checks = []
+            if spec.region not in req.allowed_regions:
+                checks.append("residency_violation")
+            needs_quote = req.requires_attestation or req.data_class in (
+                DataClass.CONFIDENTIAL, DataClass.RESTRICTED)
+            if needs_quote and not spec.supports_attestation:
+                checks.append("missing_attestation")
+            if self.restricted(sid, req.arrival_s):
+                checks.append("drought_restriction")
+            if checks != dec.violation_categories or bool(checks) != dec.policy_violation:
+                raise ValueError(f"Audit disagreement at {req.request_id}: {checks}")
+
+
+def run_online(day, reqs, scenario, arm, seed, *, delay_ms=0, quote_ms=0,
+               audit_path=None, mode="memory", arrival_lookup=False):
+    """Use interpolated arrival intensities only for the no-projection control."""
+    if arrival_lookup and arm != "A3_queue_only":
+        raise ValueError("Arrival lookup requires the queue-only predictor")
+    sites = day.sites()
+    sched = EcoTrustScheduler(sites, SchedulerConfig(
+        arm=arm, seed=seed * 100 + day.day, enable_audit=True,
+        # Hold baseline information access fixed when changing the GPU count.
+        polled_telemetry_mode=True, polled_drought_drift=True,
+        audit_jsonl_path=audit_path, audit_flush_mode=mode, quote_rtt_s=quote_ms / 1000,
+    ))
+    cursor = 0
+    start = time.perf_counter()
+    try:
+        for step in range(1440):
+            day.refresh(sites, step * 60)
+            sched.sync_telemetry(step * 60)
+            while cursor < len(reqs) and reqs[cursor].arrival_step == step:
+                req = reqs[cursor]
+                now = req.arrival_s
+                for sid, st in sites.items():
+                    st.drought_restricted = day.restricted(sid, now)
+                    if arrival_lookup:
+                        st.carbon_intensity, st.water_intensity = day.lookup(sid, now)
+                delayed = None
+                if delay_ms:
+                    delayed = {sid: day.restricted(sid, now - delay_ms / 1000) for sid in sites}
+                sched.schedule_request(req, now, env_lookup=day.lookup, drought_override_map=delayed)
+                cursor += 1
+    finally:
+        sched.close()
+    elapsed = time.perf_counter() - start
+    day.evaluate(sites, reqs, sched.decisions)
+    audit = sched.audit
+    head = audit.entries[-1].record_hash if audit.entries else audit.GENESIS_HASH
+    if audit_path is not None:
+        audit = HashChainedAuditLog.from_jsonl(audit_path)
+    verified, message = audit.verify_chain(head, len(reqs))
+    if not verified:
+        raise ValueError(message)
+    mae = sched.twin.mae_summary()
+    if arm == "A1_round_robin":
+        mae = dict.fromkeys(mae, float("nan"))
+    row = _summarize_decisions(scenario, arm, day.day, seed, sched.decisions,
+                               sched.decision_times_ms, verified, mae, elapsed)
+    row["audit_status"] = "persisted" if audit_path else "memory"
+    if arrival_lookup:
+        row["arm"] = "A3_arrival_lookup"
+    row["p95_decision_ms"] = float(np.percentile(sched.decision_times_ms, 95)) if reqs else 0.0
+    row["quote_requests"] = sum(
+        d.selected_site is not None and HardPolicyFilter.needs_attestation(r)
+        for r, d in zip(reqs, sched.decisions))
+    return row, sched.decisions
+
+
+def run_milp(day, reqs, scenario, seed, minutes, backend="highs"):
+    sites = day.sites()
+    oracle = ConstrainedMILPOracle(sites, backend=backend)
+    width = minutes * 60
+    def refresh(now):
+        day.refresh(sites, now)
+
+    start = time.perf_counter()
+    for win, jobs in groupby(reqs, key=lambda r: r.arrival_step // minutes):
+        refresh(win * width)
+        oracle.schedule_batch(list(jobs), win * width, day.lookup, width, refresh)
+    elapsed = time.perf_counter() - start
+    day.evaluate(sites, reqs, oracle.decisions)
+    arm = "M0_milp_oracle" if minutes == 1 else "M1_milp_10min"
+    mae = dict.fromkeys(["mae_carbon", "mae_water", "mae_queue_s"], float("nan"))
+    row = _summarize_decisions(scenario, arm, day.day, seed, oracle.decisions,
+                               oracle.decision_times_ms, None, mae, elapsed)
+    row["audit_status"] = "independent_policy_only"
+    row["solver_s"] = sum(oracle.batch_solve_times_s)
+    row["limited_windows"] = sum(w["status"] == "limit" for w in oracle.windows)
+    row["windows"] = len(oracle.windows)
+    row["amortized_ms_per_arrival"] = row["solver_s"] * 1000 / max(1, len(reqs))
+    for metric in ("median_decision_ms", "p99_decision_ms", "mean_decision_ms"):
+        row[metric] = float("nan")
+    return row, oracle.decisions, oracle.windows
+
+
+def _run_day_bundle(args):
+    scenario, i, seed, arrivals, ci, wi, drought = args
+    day = ReplayDay(i, ci, wi, drought, scenario != "borg_moderate")
+    reqs = generate_day_workload(arrivals, seed, i, scenario)
+    rows, assignments, solves = [], {}, []
+    sites = list(day.sites())
+    codes = {sid: j + 1 for j, sid in enumerate(sites)}
+    codes[None] = 0
+    def record(row, decisions):
+        rows.append(row)
+        name = row["arm"]
+        if row["scenario"].endswith("_loadmatched"):
+            name += "_matched"
+        assignments[name] = np.fromiter((codes[d.selected_site] for d in decisions), dtype=np.uint8)
 
     for arm in ONLINE_ARMS:
-        sites = build_sites(ci_day, wi_day, drought_day, day_idx, congested=congested)
-        use_audit = (arm == "A3_ecotrust_dt") or (seed == 40)
-        sched = EcoTrustScheduler(
-            sites,
-            SchedulerConfig(
-                arm=arm,  # type: ignore[arg-type]
-                seed=seed * 100 + day_idx,
-                enable_audit=use_audit,
-                polled_telemetry_mode=congested,
-                polled_drought_drift=congested,
-            ),
-        )
-        env_fn = make_env_lookup(sites)
-        t_start = time.perf_counter()
-        for step in range(1440):
-            # Sync telemetry at start of minute BEFORE mid-minute drought drift
-            for sid, st in sites.items():
-                c_v, w_v, av, dr, pm = _site_env(sid, st.spec.region, ci_day, wi_day, drought_day, step, day_idx)
-                st.carbon_intensity = c_v
-                st.water_intensity = w_v
-                st.available = av
-                st.drought_restricted = dr
-                st.price_multiplier = pm
-            sched.sync_telemetry(step * 60.0)
-            # Check if next step activates a drought transition mid-minute (tests polled vs sync gate!)
-            step_reqs = by_step.get(step, [])
-            half = len(step_reqs) // 2
-            for idx_r, req in enumerate(step_reqs):
-                if congested and idx_r == half and step + 1 < 1440:
-                    for sid, st in sites.items():
-                        _, _, _, dr_next, _ = _site_env(sid, st.spec.region, ci_day, wi_day, drought_day, step + 1, day_idx)
-                        if dr_next and not st.drought_restricted:
-                            st.drought_restricted = True
-                sched.schedule_request(req, req.arrival_s, env_lookup=env_fn)
-        wall_s = time.perf_counter() - t_start
-        audit_ok, _ = sched.audit.verify_chain() if sched.audit else (True, "skipped_non_audit_seed")
-        if arm == "A3_ecotrust_dt":
-            admitted_ids_policy = {d.request_id for d in sched.decisions if d.selected_site is not None}
-        rows.append(
-            _summarize_decisions(
-                scenario, arm, day_idx, seed, sched.decisions, sched.decision_times_ms,
-                audit_ok, sched.twin.mae_summary(), solve_wall_s=wall_s,
-            )
-        )
-
-    # Load-matched Alibaba control (removes the 7.1% load-shedding confound on overloaded queues)
-    if run_load_matched and admitted_ids_policy:
-        matched_reqs = [r for r in reqs if r.request_id in admitted_ids_policy]
-        by_step_m: dict[int, list[AIRequest]] = {}
-        for r in matched_reqs:
-            by_step_m.setdefault(r.arrival_step, []).append(r)
-        for lm_arm in ("A1_round_robin", "A1b_dt_no_policy"):
-            sites = build_sites(ci_day, wi_day, drought_day, day_idx, congested=congested)
-            sched = EcoTrustScheduler(
-                sites,
-                SchedulerConfig(arm=lm_arm, seed=seed * 100 + day_idx, enable_audit=False, polled_telemetry_mode=congested),  # type: ignore[arg-type]
-            )
-            env_fn = make_env_lookup(sites)
-            for step in range(1440):
-                for sid, st in sites.items():
-                    c_v, w_v, av, dr, pm = _site_env(sid, st.spec.region, ci_day, wi_day, drought_day, step, day_idx)
-                    st.carbon_intensity, st.water_intensity, st.available, st.drought_restricted, st.price_multiplier = c_v, w_v, av, dr, pm
-                sched.sync_telemetry(step * 60.0)
-                for req in by_step_m.get(step, []):
-                    sched.schedule_request(req, req.arrival_s, env_lookup=env_fn)
-            rows.append(
-                _summarize_decisions(
-                    f"{scenario}_loadmatched", lm_arm, day_idx, seed,
-                    sched.decisions, sched.decision_times_ms, True, sched.twin.mae_summary(),
-                )
-            )
-
-    # Constrained-MILP Oracle (PuLP/CBC) on the exact same requests & grounded drought transitions
-    if run_oracle:
-        sites = build_sites(ci_day, wi_day, drought_day, day_idx, congested=congested)
-        oracle = ConstrainedMILPOracle(sites)
-        env_fn = make_env_lookup(sites)
-        t_o = time.perf_counter()
-        for step in range(1440):
-            for sid, st in sites.items():
-                c_v, w_v, av, dr, pm = _site_env(sid, st.spec.region, ci_day, wi_day, drought_day, step, day_idx)
-                st.carbon_intensity, st.water_intensity, st.available, st.drought_restricted, st.price_multiplier = c_v, w_v, av, dr, pm
-            oracle.schedule_batch(by_step.get(step, []), step * 60.0, env_lookup=env_fn)
-        wall_o = time.perf_counter() - t_o
-        rows.append(
-            _summarize_decisions(
-                scenario, "M0_milp_oracle", day_idx, seed,
-                oracle.decisions, oracle.decision_times_ms, True,
-                {"mae_carbon": 0.0, "mae_water": 0.0, "mae_queue_s": 0.0},
-                solve_wall_s=wall_o,
-            )
-        )
-
-    return rows
+        record(*run_online(day, reqs, scenario, arm, seed))
+    admitted = assignments["A3_ecotrust_dt"] > 0
+    if day.congested:
+        matched = [r for r, keep in zip(reqs, admitted) if keep]
+        for arm in ("A1_round_robin", "A1b_dt_no_policy"):
+            record(*run_online(day, matched, scenario + "_loadmatched", arm, seed))
+    windows = [1, 10] if scenario == "borg_congested" and seed == 40 else [1]
+    for minutes in windows:
+        row, decisions, logs = run_milp(day, reqs, scenario, seed, minutes)
+        record(row, decisions)
+        solves.extend(logs)
+    for arm, ids in assignments.items():
+        if arm.startswith(("A1", "A2", "A4_stale")):
+            continue
+        if not np.array_equal(admitted, ids > 0):
+            raise ValueError(f"Unequal admission sets for {scenario} {i} {seed} {arm}")
+    target = OUT_DIR / "blocks" / f"{scenario}_{i}_{seed}"
+    np.savez_compressed(target.with_suffix(".npz"), sites=np.array(sites), **assignments)
+    pd.DataFrame(solves).to_csv(target.with_suffix(".csv.gz"), index=False)
+    summary = pd.DataFrame(rows)
+    summary.to_csv(target.with_suffix(".tmp"), index=False)
+    target.with_suffix(".tmp").replace(target.with_suffix(".csv"))
+    return len(rows)
 
 
-def run_sensitivity_sweeps(
-    borg_arr: list[int],
-    ci_all: dict[str, list[float]],
-    wi_all: dict[str, list[float]],
-    drought_all: dict[str, list[bool]],
-) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Run (1) duration-error sigma_T sweep, (2) weight profile sweep, and (3) audit disk-I/O benchmark."""
-    # 1. Service-time estimation error sweep across all 10 Borg Congested days (seed=40)
-    dur_rows = []
-    for sigma_t in (0.0, 0.20, 0.40, 0.60):
-        for day_idx in range(10):
-            s0, s1 = day_idx * 1440, (day_idx + 1) * 1440
-            ci_d = {k: v[s0:s1] for k, v in ci_all.items()}
-            wi_d = {k: v[s0:s1] for k, v in wi_all.items()}
-            dr_d = {k: v[s0:s1] for k, v in drought_all.items()}
-            reqs = generate_day_workload(borg_arr[s0:s1], seed=40, day_idx=day_idx, scenario="borg_congested", duration_noise_std=sigma_t)
-            by_step: dict[int, list[AIRequest]] = {}
-            for r in reqs:
-                by_step.setdefault(r.arrival_step, []).append(r)
-            sites = build_sites(ci_d, wi_d, dr_d, day_idx, congested=True)
-            sched = EcoTrustScheduler(sites, SchedulerConfig(arm="A3_ecotrust_dt", seed=4000 + day_idx, polled_telemetry_mode=True))
-            def env_fn(site_id: str, exec_mid_s: float) -> Tuple[float, float]:
-                st_s = max(0, min(1439, int(exec_mid_s // 60.0)))
-                c_v, w_v, _, _, _ = _site_env(site_id, sites[site_id].spec.region, ci_d, wi_d, dr_d, st_s, day_idx)
-                return c_v, w_v
-            for step in range(1440):
-                for sid, st in sites.items():
-                    c_v, w_v, av, dr, pm = _site_env(sid, st.spec.region, ci_d, wi_d, dr_d, step, day_idx)
-                    st.carbon_intensity, st.water_intensity, st.available, st.drought_restricted, st.price_multiplier = c_v, w_v, av, dr, pm
-                sched.sync_telemetry(step * 60.0)
-                for req in by_step.get(step, []):
-                    sched.schedule_request(req, req.arrival_s, env_lookup=env_fn)
-            row = _summarize_decisions("borg_congested", f"sigma_{int(sigma_t*100)}", day_idx, 40, sched.decisions, sched.decision_times_ms, True, sched.twin.mae_summary())
-            row["sigma_t"] = sigma_t
-            dur_rows.append(row)
-
-    # 2. Objective weight profile sweep across all 10 Borg Congested days (seed=40)
-    profiles = {
-        "Carbon-Heavy (0.55/0.15/0.20)": (0.55, 0.15, 0.20, 0.05, 0.05),
-        "Water-Heavy (0.15/0.55/0.20)": (0.15, 0.55, 0.20, 0.05, 0.05),
-        "Balanced-Default (0.30/0.30/0.28)": (0.30, 0.30, 0.28, 0.06, 0.06),
-        "Latency-Heavy (0.18/0.18/0.52)": (0.18, 0.18, 0.52, 0.06, 0.06),
-        "Cost-Aware (0.25/0.25/0.22/0.22)": (0.25, 0.25, 0.22, 0.22, 0.06),
-    }
-    wt_rows = []
-    for pname, wvec in profiles.items():
-        for day_idx in range(10):
-            s0, s1 = day_idx * 1440, (day_idx + 1) * 1440
-            ci_d = {k: v[s0:s1] for k, v in ci_all.items()}
-            wi_d = {k: v[s0:s1] for k, v in wi_all.items()}
-            dr_d = {k: v[s0:s1] for k, v in drought_all.items()}
-            reqs = generate_day_workload(borg_arr[s0:s1], seed=40, day_idx=day_idx, scenario="borg_congested", duration_noise_std=0.25, weight_override=wvec)
-            by_step = {}
-            for r in reqs:
-                by_step.setdefault(r.arrival_step, []).append(r)
-            sites = build_sites(ci_d, wi_d, dr_d, day_idx, congested=True)
-            sched = EcoTrustScheduler(sites, SchedulerConfig(arm="A3_ecotrust_dt", seed=4000 + day_idx, polled_telemetry_mode=True))
-            def env_fn(site_id: str, exec_mid_s: float) -> Tuple[float, float]:
-                st_s = max(0, min(1439, int(exec_mid_s // 60.0)))
-                c_v, w_v, _, _, _ = _site_env(site_id, sites[site_id].spec.region, ci_d, wi_d, dr_d, st_s, day_idx)
-                return c_v, w_v
-            for step in range(1440):
-                for sid, st in sites.items():
-                    c_v, w_v, av, dr, pm = _site_env(sid, st.spec.region, ci_d, wi_d, dr_d, step, day_idx)
-                    st.carbon_intensity, st.water_intensity, st.available, st.drought_restricted, st.price_multiplier = c_v, w_v, av, dr, pm
-                sched.sync_telemetry(step * 60.0)
-                for req in by_step.get(step, []):
-                    sched.schedule_request(req, req.arrival_s, env_lookup=env_fn)
-            row = _summarize_decisions("borg_congested", pname, day_idx, 40, sched.decisions, sched.decision_times_ms, True, sched.twin.mae_summary())
-            row["profile"] = pname
-            wt_rows.append(row)
-
-    # 3. Audit I/O benchmark (Day 0 Borg Congested: memory vs buffered JSONL vs batched fsync)
-    io_rows = []
-    ci_0 = {k: v[:1440] for k, v in ci_all.items()}
-    wi_0 = {k: v[:1440] for k, v in wi_all.items()}
-    dr_0 = {k: v[:1440] for k, v in drought_all.items()}
-    reqs_0 = generate_day_workload(borg_arr[:1440], seed=40, day_idx=0, scenario="borg_congested", duration_noise_std=0.25)
-    by_step_0: dict[int, list[AIRequest]] = {}
-    for r in reqs_0:
-        by_step_0.setdefault(r.arrival_step, []).append(r)
-
-    with tempfile.TemporaryDirectory() as tmp:
-        for mode in ("memory", "buffered", "fsync"):
-            sites = build_sites(ci_0, wi_0, dr_0, 0, congested=True)
-            jpath = Path(tmp) / f"audit_{mode}.jsonl"
-            sched = EcoTrustScheduler(
-                sites,
-                SchedulerConfig(
-                    arm="A3_ecotrust_dt",
-                    seed=40,
-                    polled_telemetry_mode=True,
-                    audit_jsonl_path=jpath if mode != "memory" else None,
-                    audit_flush_mode=mode,  # type: ignore[arg-type]
-                    audit_fsync_every=100,
-                ),
-            )
-            for step in range(1440):
-                for sid, st in sites.items():
-                    c_v, w_v, av, dr, pm = _site_env(sid, st.spec.region, ci_0, wi_0, dr_0, step, 0)
-                    st.carbon_intensity, st.water_intensity, st.available, st.drought_restricted, st.price_multiplier = c_v, w_v, av, dr, pm
-                sched.sync_telemetry(step * 60.0)
-                for req in by_step_0.get(step, []):
-                    sched.schedule_request(req, req.arrival_s)
-            sched.close()
-            dt = np.array(sched.decision_times_ms, dtype=float)
-            io_rows.append({
-                "mode": mode,
-                "n_records": len(dt),
-                "mean_ms": round(float(np.mean(dt)), 4),
-                "median_ms": round(float(np.median(dt)), 4),
-                "p95_ms": round(float(np.percentile(dt, 95)), 4),
-                "p99_ms": round(float(np.percentile(dt, 99)), 4),
-            })
-
-    return pd.DataFrame(dur_rows), pd.DataFrame(wt_rows), pd.DataFrame(io_rows)
-
-
-def compute_robust_stats(df: pd.DataFrame) -> pd.DataFrame:
-    """Compute bootstrap 95% CIs, Hedges' g, and Holm-Bonferroni-corrected Wilcoxon tests."""
-    rng = np.random.default_rng(2026)
-    comparisons = [
+def _compute_stats_on_frame(df: pd.DataFrame, rng: np.random.Generator,
+                            comparisons=None, treatment="A3_ecotrust_dt") -> pd.DataFrame:
+    """Compute bootstrap 95% CIs, Hedges' g, and Holm-Bonferroni-corrected Wilcoxon tests on a dataframe."""
+    comparisons = comparisons or [
         ("borg_congested", "B1_pol_local_count"),
+        ("borg_congested", "B1b_local_est"),
         ("borg_congested", "B2_jsq_policy"),
         ("borg_congested", "B3_p2c_policy"),
         ("borg_congested", "A2_current_policy"),
+        ("borg_congested", "A3_no_midpoint"),
         ("alibaba_congested", "B1_pol_local_count"),
+        ("alibaba_congested", "B1b_local_est"),
         ("alibaba_congested", "B2_jsq_policy"),
         ("alibaba_congested", "B3_p2c_policy"),
         ("alibaba_congested", "A2_current_policy"),
+        ("alibaba_congested", "A3_no_midpoint"),
     ]
     metrics = [
         "carbon_per_1k",
@@ -625,10 +602,12 @@ def compute_robust_stats(df: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for sc, base_arm in comparisons:
         sub = df[df["scenario"] == sc]
-        a3 = sub[sub["arm"] == "A3_ecotrust_dt"].sort_values(["day", "seed"])
-        ab = sub[sub["arm"] == base_arm].sort_values(["day", "seed"])
-        if len(a3) != len(ab) or len(a3) < 5:
-            continue
+        sort_cols = ["day", "seed"] if "seed" in sub.columns else ["day"]
+        a3 = sub[sub["arm"] == treatment].sort_values(sort_cols)
+        ab = sub[sub["arm"] == base_arm].sort_values(sort_cols)
+        keys = a3[sort_cols].reset_index(drop=True)
+        if len(a3) < 5 or keys.duplicated().any() or not keys.equals(ab[sort_cols].reset_index(drop=True)):
+            raise ValueError(f"Missing or duplicated pairs for {sc}, {base_arm}")
         for m in metrics:
             x = a3[m].to_numpy(dtype=float)
             y = ab[m].to_numpy(dtype=float)
@@ -665,122 +644,104 @@ def compute_robust_stats(df: pd.DataFrame) -> pd.DataFrame:
             })
 
     sdf = pd.DataFrame(rows)
-    # Holm-Bonferroni correction within each (scenario, baseline) family
+    # Holm-Bonferroni correction within each (scenario, baseline) family (m = 6 metrics)
+    sdf["holm_family_m"] = 0
     sdf["p_holm"] = 1.0
-    for (sc, base_arm), grp in sdf.groupby(["scenario", "baseline"]):
+    for (_, _), grp in sdf.groupby(["scenario", "baseline"]):
         order = grp["p_raw"].sort_values().index.tolist()
         m_tests = len(order)
         running_max = 0.0
         for rank, idx_row in enumerate(order):
             adj = min(1.0, float(sdf.loc[idx_row, "p_raw"]) * (m_tests - rank))
             running_max = max(running_max, adj)
+            sdf.loc[idx_row, "holm_family_m"] = m_tests
             sdf.loc[idx_row, "p_holm"] = running_max
+
+    # Also report scenario-wide Holm-Bonferroni correction across all baselines x metrics
+    sdf["holm_scenario_m"] = 0
+    sdf["p_holm_scenario"] = 1.0
+    for _, grp in sdf.groupby("scenario"):
+        order = grp["p_raw"].sort_values().index.tolist()
+        m_tests = len(order)
+        running_max = 0.0
+        for rank, idx_row in enumerate(order):
+            adj = min(1.0, float(sdf.loc[idx_row, "p_raw"]) * (m_tests - rank))
+            running_max = max(running_max, adj)
+            sdf.loc[idx_row, "holm_scenario_m"] = m_tests
+            sdf.loc[idx_row, "p_holm_scenario"] = running_max
     return sdf
 
 
-def main() -> None:
-    t0 = time.perf_counter()
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    ci_all, wi_all, drought_all, wb_p90 = load_10day_env_and_drought(14400)
-    borg_arr = load_10day_arrivals("borg", 14400)
-    ali_arr = load_10day_arrivals("alibaba", 14400)
-
-    print("10-day Aqueduct/Meteologix drought thresholds (p90 wet-bulb C):", wb_p90, flush=True)
-    tasks: list[Tuple[Any, ...]] = []
-    seeds = [40, 41, 42]
-    for sc in ("borg_moderate", "borg_congested", "alibaba_congested"):
-        arr_full = ali_arr if sc == "alibaba_congested" else borg_arr
-        for day_idx in range(10):
-            s0, s1 = day_idx * 1440, (day_idx + 1) * 1440
-            ci_d = {k: v[s0:s1] for k, v in ci_all.items()}
-            wi_d = {k: v[s0:s1] for k, v in wi_all.items()}
-            dr_d = {k: v[s0:s1] for k, v in drought_all.items()}
-            arr_d = arr_full[s0:s1]
-            for seed in seeds:
-                # Run MILP Oracle on all 10 days (seed 40) across all 3 regimes!
-                run_oracle = (seed == 40)
-                run_lm = (sc == "alibaba_congested")
-                tasks.append((sc, day_idx, seed, arr_d, ci_d, wi_d, dr_d, run_oracle, run_lm))
-
-    print(f"Dispatching {len(tasks)} day-seed bundles across 6 worker processes...", flush=True)
-    all_rows: list[dict[str, Any]] = []
-    with ProcessPoolExecutor(max_workers=6) as ex:
-        futs = [ex.submit(_run_day_bundle, t) for t in tasks]
-        for idx_done, fut in enumerate(as_completed(futs), 1):
-            all_rows.extend(fut.result())
-            if idx_done % 10 == 0 or idx_done == len(tasks):
-                print(f"  Completed {idx_done}/{len(tasks)} bundles ({time.perf_counter()-t0:.1f}s elapsed)", flush=True)
-
-    # Also measure exact PuLP/CBC wall-time parity on a 60-minute Borg Congested slice (Day 0)
-    ci_0 = {k: v[:1440] for k, v in ci_all.items()}
-    wi_0 = {k: v[:1440] for k, v in wi_all.items()}
-    dr_0 = {k: v[:1440] for k, v in drought_all.items()}
-    reqs_cbc = generate_day_workload(borg_arr[:1440], seed=40, day_idx=0, scenario="borg_congested", duration_noise_std=0.25)
-    by_s_cbc: dict[int, list[AIRequest]] = {}
-    for r in reqs_cbc:
-        if r.arrival_step < 60:
-            by_s_cbc.setdefault(r.arrival_step, []).append(r)
-    sites_cbc = build_sites(ci_0, wi_0, dr_0, 0, congested=True)
-    orc_cbc = ConstrainedMILPOracle(sites_cbc, backend="cbc")
-    t_cbc = time.perf_counter()
-    for step in range(60):
-        for sid, st in sites_cbc.items():
-            c_v, w_v, av, dr, pm = _site_env(sid, st.spec.region, ci_0, wi_0, dr_0, step, 0)
-            st.carbon_intensity, st.water_intensity, st.available, st.drought_restricted, st.price_multiplier = c_v, w_v, av, dr, pm
-        orc_cbc.schedule_batch(by_s_cbc.get(step, []), step * 60.0)
-    cbc_60m_s = time.perf_counter() - t_cbc
-    cbc_med_ms = float(np.median(orc_cbc.decision_times_ms))
-    cbc_p99_ms = float(np.percentile(orc_cbc.decision_times_ms, 99))
-    print(f"  PuLP/CBC 60-min parity benchmark: {cbc_60m_s:.2f}s/hr (projected {cbc_60m_s*24:.1f}s/day, med={cbc_med_ms:.2f}ms/req, p99={cbc_p99_ms:.2f}ms/req)", flush=True)
-
-    df = pd.DataFrame(all_rows)
-    df.to_csv(OUT_DIR / "runs_10day.csv", index=False)
-
-    num_cols = [
-        "admission_rate_pct",
-        "slo_over_admitted_pct",
-        "effective_goodput_pct",
+def compute_robust_stats(df: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """Compute both block-level (N=30/24) and day-level (n=10/8) paired statistics."""
+    rng = np.random.default_rng(2026)
+    block_df = _compute_stats_on_frame(df, rng)
+    metrics = [
         "carbon_per_1k",
         "water_per_1k",
-        "cost_per_1k",
         "mean_queue_wait_s",
-        "p95_latency_s",
         "p99_latency_s",
-        "policy_violations",
-        "viol_residency",
-        "viol_attestation",
-        "viol_drought",
-        "hardware_oom",
-        "mae_carbon",
-        "mae_water",
+        "slo_over_admitted_pct",
         "mae_queue_s",
-        "median_decision_ms",
-        "p99_decision_ms",
-        "wall_solve_s",
     ]
-    summary = df.groupby(["scenario", "arm"], sort=False)[num_cols].agg(["mean", "std"]).round(4)
-    summary.to_csv(OUT_DIR / "summary_10day.csv")
+    day_agg = df.groupby(["scenario", "arm", "day"], as_index=False)[metrics].mean()
+    day_df = _compute_stats_on_frame(day_agg, rng)
+    return block_df, day_df
 
-    stats_df = compute_robust_stats(df)
-    stats_df.to_csv(OUT_DIR / "wilcoxon_holm_stats.csv", index=False)
 
-    print("Running sensitivity sweeps (duration noise, weights, audit disk I/O)...", flush=True)
-    dur_df, wt_df, io_df = run_sensitivity_sweeps(borg_arr, ci_all, wi_all, drought_all)
-    dur_df.to_csv(OUT_DIR / "sensitivity_duration.csv", index=False)
-    wt_df.to_csv(OUT_DIR / "sensitivity_weights.csv", index=False)
-    io_df.to_csv(OUT_DIR / "audit_io_overhead.csv", index=False)
+def inputs():
+    ci, wi, dr, thresholds = load_10day_env_and_drought()
+    arrays = {name: load_10day_arrivals(name) for name in ("borg", "alibaba")}
+    jobs = []
+    for sc in ("borg_moderate", "borg_congested", "alibaba_congested"):
+        trace = arrays[sc.split("_")[0]]
+        for day in range(10):
+            part = slice(day * 1440, (day + 1) * 1440)
+            if not sum(trace[part]):
+                continue
+            env = [{k: v[part] for k, v in table.items()} for table in (ci, wi, dr)]
+            for seed in (40, 41, 42):
+                jobs.append((sc, day, seed, trace[part], *env))
+    return jobs, thresholds
 
-    meta = {
-        "wb_p90_c": wb_p90,
-        "total_runs": len(df),
-        "elapsed_s": round(time.perf_counter() - t0, 2),
-        "cbc_60m_s": round(cbc_60m_s, 3),
-        "cbc_projected_day_s": round(cbc_60m_s * 24.0, 2),
-        "cbc_med_ms_per_req": round(cbc_med_ms, 4),
-        "cbc_p99_ms_per_req": round(cbc_p99_ms, 4),
-    }
-    (OUT_DIR / "run_metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
-    print(f"DONE! Saved {len(df)} runs + stats + sensitivity sweeps to {OUT_DIR} in {meta['elapsed_s']}s", flush=True)
+
+def main():
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--workers", type=int, default=6)
+    parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--smoke", action="store_true")
+    args = parser.parse_args()
+    jobs, thresholds = inputs()
+    blocks = OUT_DIR / "blocks"
+    blocks.mkdir(exist_ok=True, parents=True)
+    if args.smoke:
+        sc, i, seed, arrivals, *env = jobs[30]
+        day = ReplayDay(i, *env, True)
+        reqs = generate_day_workload(arrivals, seed, i, sc)[:80]
+        for arm in ONLINE_ARMS:
+            print(arm, run_online(day, reqs, sc, arm, seed)[0]["completed_requests"])
+        for minutes in (1, 10):
+            print(minutes, run_milp(day, reqs, sc, seed, minutes)[0]["completed_requests"])
+        return
+    started = time.perf_counter()
+    paths = [blocks / f"{sc}_{i}_{seed}.csv" for sc, i, seed, *_ in jobs]
+    pending = [job for job, path in zip(jobs, paths) if not (args.resume and path.exists())]
+    with ProcessPoolExecutor(max_workers=args.workers) as pool:
+        futures = {pool.submit(_run_day_bundle, job): job[:3] for job in pending}
+        for index, future in enumerate(as_completed(futures), 1):
+            count = future.result()
+            print(index, "/", len(pending), futures[future], count, round(time.perf_counter()-started), flush=True)
+    df = pd.concat([pd.read_csv(p) for p in paths], ignore_index=True)
+    df.to_csv(OUT_DIR / "runs_10day.csv", index=False)
+    metrics = [m for m in df.select_dtypes("number") if m not in ("day", "seed")]
+    df.groupby(["scenario", "arm"])[metrics].agg(["mean", "std"]).to_csv(OUT_DIR / "summary_10day.csv")
+    block, day = compute_robust_stats(df)
+    block.to_csv(OUT_DIR / "wilcoxon_holm_stats.csv", index=False)
+    day.to_csv(OUT_DIR / "wilcoxon_holm_daylevel.csv", index=False)
+    metadata = dict(total_runs=len(df), wb_p90_c=thresholds, workers=args.workers,
+                    completed_now=len(pending), elapsed_s=time.perf_counter()-started)
+    (OUT_DIR / "run_metadata.json").write_text(json.dumps(metadata, indent=2))
 
 
 if __name__ == "__main__":

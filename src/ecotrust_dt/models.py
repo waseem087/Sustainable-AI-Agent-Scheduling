@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+import heapq
 from typing import Dict, List, Optional, Tuple
 
 
@@ -61,6 +62,14 @@ class SiteState:
         elif len(self.slot_free_at_s) != self.spec.gpu_capacity:
             raise ValueError("slot_free_at_s length must match spec.gpu_capacity")
 
+    # Only the count of jobs still waiting at a heartbeat is observable.
+    _queued_starts: List[float] = field(default_factory=list, init=False, repr=False)
+
+    def queued_jobs(self, now_s: float) -> int:
+        while self._queued_starts and self._queued_starts[0] <= now_s:
+            heapq.heappop(self._queued_starts)
+        return len(self._queued_starts)
+
     def free_slots(self, now_s: float) -> int:
         return sum(1 for t in self.slot_free_at_s if t <= now_s)
 
@@ -78,6 +87,8 @@ class SiteState:
             raise RuntimeError("Cannot reserve slot on a site with zero GPU slots")
         idx = min(range(len(self.slot_free_at_s)), key=lambda i: self.slot_free_at_s[i])
         start_s = max(now_s, self.slot_free_at_s[idx])
+        if start_s > now_s:
+            heapq.heappush(self._queued_starts, start_s)
         wait_s = start_s - now_s
         self.slot_free_at_s[idx] = start_s + duration_s
         return wait_s

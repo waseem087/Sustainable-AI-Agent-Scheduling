@@ -293,17 +293,20 @@ def main() -> None:
         ("waterwise", "alibaba", 0.5, 40, False, 260),
     ]
 
-    rows: list[dict[str, Any]] = []
-    for idx, (opt, trace, th, seed, nsort, cap) in enumerate(runs, 1):
-        print(f"[{idx}/{len(runs)}] Running {trace} | {opt} | th={th} | seed={seed} | cap={cap} | nsort={nsort} ...", flush=True)
-        row = run_one(opt, trace, th, seed, node_capacity=cap, numeric_sort=nsort, reuse_cached=reuse_cached)
-        rows.append(row)
-        print(
-            f"   -> jobs={row['completed_jobs']} carbon={row['total_carbon']:.2f} "
-            f"water={row['total_water']:.2f} mean_lat={row['mean_latency_s']:.2f}s "
-            f"p95={row['p95_latency_s']:.2f}s wall={row['wall_time_s']}s",
-            flush=True,
-        )
+    from concurrent.futures import ThreadPoolExecutor
+
+    def run_case(case):
+        opt, trace, threshold, seed, numeric, capacity = case
+        row = run_one(opt, trace, threshold, seed, node_capacity=capacity,
+                      numeric_sort=numeric, reuse_cached=reuse_cached)
+        print(case, row["completed_jobs"], row["wall_time_s"], flush=True)
+        return row
+
+    # Each subprocess owns a separate output directory. Start the longest jobs first.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        jobs = {case: pool.submit(run_case, case) for case in sorted(
+            runs, key=lambda r: (r[1] != "alibaba", r[0] not in ("carbon_opt", "water_opt")))}
+        rows = [jobs[case].result() for case in runs]
 
     csv_path = SUMMARY_DIR / "baseline_summary.csv"
     with csv_path.open("w", newline="", encoding="utf-8") as f:

@@ -1,9 +1,10 @@
-"""Constrained-MILP Oracle baseline solved via exact HiGHS (scipy.optimize.milp) or PuLP/CBC."""
+"""Offline windowed benchmark using HiGHS (scipy.optimize.milp) or PuLP/CBC."""
 
 from __future__ import annotations
 
 from typing import Callable, Dict, List, Literal, Tuple
 import time
+import warnings
 
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, milp
@@ -14,54 +15,85 @@ from .scheduler import CI_REF_MAX, PRICE_REF_MAX, WI_REF_MAX, EcoTrustScheduler
 
 
 class ConstrainedMILPOracle:
-    """Per-minute exact batch MILP oracle with full foresight of CI/WI and slot availability.
+    """Windowed MILP benchmark with known arrivals, runtimes and environmental inputs.
 
-    Solves the exact binary placement MILP at each minute step subject to:
+    Solves the binary placement MILP at each window step (default 60 s) subject to:
       1. HardPolicyFilter feasibility mask F(i, r) = 1 (all non-SLO hard invariants).
-      2. Per-site 60-second GPU slot-second capacity constraints with linearized overload slack.
-      3. Identical scale-invariant carbon + water + latency + cost objective to EcoTrust.
+      2. Per-site window_s GPU slot-second capacity constraints with linearized overload slack.
+      3. Five assignment terms plus a capacity slack penalty on the carbon + water + latency + cost + risk objective to EcoTrust.
     """
 
     def __init__(self, sites: Dict[str, SiteState], backend: Literal["highs", "cbc"] = "highs") -> None:
         self.sites = sites
         self.site_ids = list(sites.keys())
         self.backend = backend
+        self._outage_ema: Dict[str, float] = {sid: 0.0 for sid in self.site_ids}
+        self.windows: list[dict] = []
         self.decisions: List[PlacementDecision] = []
         self.batch_solve_times_s: List[float] = []
         self.decision_times_ms: List[float] = []
+
+    def _risk_norm(self, sid: str, step_s: float) -> float:
+        st = self.sites[sid]
+        if not st.available:
+            return 1.0
+        free_ratio = st.free_slots(step_s) / max(1, st.spec.gpu_capacity)
+        congestion_risk = max(0.0, min(1.0, 1.0 - free_ratio))
+        return min(1.0, 0.7 * congestion_risk + 0.3 * self._outage_ema[sid])
 
     def schedule_batch(
         self,
         batch: List[AIRequest],
         step_s: float,
         env_lookup: Callable[[str, float], Tuple[float, float]] | None = None,
+        window_s: float = 60.0,
+        refresh: Callable[[float], None] | None = None,
     ) -> List[PlacementDecision]:
         if not batch:
             return []
+
+        for sid, st in self.sites.items():
+            self._outage_ema[sid] = 0.2 * (0.0 if st.available else 1.0) + 0.8 * self._outage_ema[sid]
 
         t0 = time.perf_counter()
         req_feasible: List[Tuple[List[str], Dict[str, List[str]]]] = []
         admissible_indices: List[int] = []
         for idx, req in enumerate(batch):
+            if refresh:
+                refresh(req.arrival_s)
+            # Offline jobs see actual service durations and the pre-window backlog.
             feas, rej = HardPolicyFilter.filter_sites(req, self.sites, req.arrival_s, enforce_slo_filter=False)
+            timely = [sid for sid in feas if
+                      self.sites[sid].estimated_queue_wait_s(req.arrival_s) +
+                      self.sites[sid].spec.base_latency_s.get(req.src_region, 0.05) +
+                      req.service_time_s <= req.slo_seconds]
+            if timely:
+                feas = timely
             req_feasible.append((feas, rej))
             if feas:
                 admissible_indices.append(idx)
 
+        if refresh:
+            refresh(step_s)
+        self.windows.append(dict(start_s=step_s, window_s=window_s, requests=len(batch),
+                                 admitted=len(admissible_indices), status="empty", gap=None, fallback=0))
         chosen_map: Dict[int, str] = {}
         if admissible_indices:
             if self.backend == "cbc":
-                chosen_map = self._solve_cbc(batch, admissible_indices, req_feasible, step_s, env_lookup)
+                chosen_map = self._solve_cbc(batch, admissible_indices, req_feasible, step_s, env_lookup, window_s=window_s)
             else:
-                chosen_map = self._solve_highs(batch, admissible_indices, req_feasible, step_s, env_lookup)
+                chosen_map = self._solve_highs(batch, admissible_indices, req_feasible, step_s, env_lookup, window_s=window_s)
 
         solve_s = time.perf_counter() - t0
+        self.windows[-1]["solve_s"] = solve_s
         self.batch_solve_times_s.append(solve_s)
         per_req_ms = (solve_s * 1000.0) / max(1, len(batch))
 
         out: List[PlacementDecision] = []
         for idx, req in enumerate(batch):
             feas, rej = req_feasible[idx]
+            if refresh:
+                refresh(req.arrival_s)
             chosen = chosen_map.get(idx)
             if chosen is None:
                 dec = PlacementDecision(
@@ -132,8 +164,9 @@ class ConstrainedMILPOracle:
         req_feasible: List[Tuple[List[str], Dict[str, List[str]]]],
         step_s: float,
         env_lookup: Callable[[str, float], Tuple[float, float]] | None,
+        window_s: float = 60.0,
     ) -> Dict[int, str]:
-        """Exact in-process HiGHS MILP (zero subprocess spawn overhead)."""
+        """Solve the window model with HiGHS and a two-second time limit."""
         var_pairs: List[Tuple[int, str]] = []
         c_vec: List[float] = []
         integrality: List[int] = []
@@ -143,7 +176,7 @@ class ConstrainedMILPOracle:
         for idx in admissible_indices:
             req = batch[idx]
             feas, _ = req_feasible[idx]
-            alpha, beta, gamma, delta, _ = EcoTrustScheduler._unpack_weights(req.weights)
+            alpha, beta, gamma, delta, zeta = EcoTrustScheduler._unpack_weights(req.weights)
             for sid in feas:
                 st = self.sites[sid]
                 q_est = st.estimated_queue_wait_s(req.arrival_s)
@@ -156,8 +189,9 @@ class ConstrainedMILPOracle:
                 w_norm = min(1.0, wi_val / WI_REF_MAX)
                 l_norm = min(1.5, (net_s + q_est + req.service_time_s) / req.slo_seconds)
                 p_norm = min(1.0, (st.spec.base_price_per_kwh * st.price_multiplier) / PRICE_REF_MAX)
+                r_norm = self._risk_norm(sid, step_s)
                 var_pairs.append((idx, sid))
-                c_vec.append(alpha * c_norm + beta * w_norm + gamma * l_norm + delta * p_norm)
+                c_vec.append(alpha * c_norm + beta * w_norm + gamma * l_norm + delta * p_norm + zeta * r_norm)
                 integrality.append(1)  # binary
                 lb.append(0.0)
                 ub.append(1.0)
@@ -196,23 +230,30 @@ class ConstrainedMILPOracle:
             s_row = n_req + k
             A[s_row, site_to_col[sid]] = -1.0
             backlog_s = sum(max(0.0, t - step_s) for t in st.slot_free_at_s)
-            row_ub[s_row] = st.spec.gpu_capacity * 60.0 - backlog_s
+            row_ub[s_row] = st.spec.gpu_capacity * window_s - backlog_s
 
-        res = milp(
-            c=np.array(c_vec, dtype=float),
-            integrality=np.array(integrality, dtype=int),
-            bounds=Bounds(np.array(lb), np.array(ub)),
-            constraints=LinearConstraint(A, row_lb, row_ub),
-        )
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message="Unrecognized options detected:.*threads")
+            res = milp(
+                c=np.array(c_vec, dtype=float),
+                integrality=np.array(integrality, dtype=int),
+                bounds=Bounds(np.array(lb), np.array(ub)),
+                constraints=LinearConstraint(A, row_lb, row_ub),
+                options={"time_limit": 2.0, "threads": 1},
+            )
 
-        chosen_map: Dict[int, str] = {}
-        if res.x is not None:
+        # Accept a complete incumbent only. Report the gap for limited solves.
+        chosen_map = {}
+        if res.x is not None and res.status in (0, 1):
             for col, (idx, sid) in enumerate(var_pairs):
                 if res.x[col] > 0.5:
+                    if idx in chosen_map:
+                        raise RuntimeError("Multiple assignments for one request")
                     chosen_map[idx] = sid
-        for idx in admissible_indices:
-            if idx not in chosen_map:
-                chosen_map[idx] = req_feasible[idx][0][0]
+        status = {0: "optimal", 1: "limit"}.get(res.status, "failed")
+        self.windows[-1].update(status=status, gap=getattr(res, "mip_gap", None))
+        if len(chosen_map) != len(admissible_indices):
+            raise RuntimeError(f"No complete MILP incumbent at {step_s}: {res.message}")
         return chosen_map
 
     def _solve_cbc(
@@ -222,6 +263,7 @@ class ConstrainedMILPOracle:
         req_feasible: List[Tuple[List[str], Dict[str, List[str]]]],
         step_s: float,
         env_lookup: Callable[[str, float], Tuple[float, float]] | None,
+        window_s: float = 60.0,
     ) -> Dict[int, str]:
         """PuLP/CBC backend matching WaterWise's exact solver for wall-time parity benchmarking."""
         import pulp
@@ -233,7 +275,7 @@ class ConstrainedMILPOracle:
         for idx in admissible_indices:
             req = batch[idx]
             feas, _ = req_feasible[idx]
-            alpha, beta, gamma, delta, _ = EcoTrustScheduler._unpack_weights(req.weights)
+            alpha, beta, gamma, delta, zeta = EcoTrustScheduler._unpack_weights(req.weights)
             for sid in feas:
                 var = pulp.LpVariable(f"x_{idx}_{sid}", cat="Binary")
                 x[(idx, sid)] = var
@@ -244,11 +286,13 @@ class ConstrainedMILPOracle:
                 else:
                     ci_val, wi_val = st.carbon_intensity, st.water_intensity
                 net_s = st.spec.base_latency_s.get(req.src_region, 0.05)
+                r_norm = self._risk_norm(sid, step_s)
                 coeff = (
                     alpha * min(1.0, ci_val / CI_REF_MAX)
                     + beta * min(1.0, wi_val / WI_REF_MAX)
                     + gamma * min(1.5, (net_s + q_est + req.service_time_s) / req.slo_seconds)
                     + delta * min(1.0, (st.spec.base_price_per_kwh * st.price_multiplier) / PRICE_REF_MAX)
+                    + zeta * r_norm
                 )
                 obj_terms.append(coeff * var)
             prob += pulp.lpSum(x[(idx, sid)] for sid in feas) == 1
@@ -256,10 +300,13 @@ class ConstrainedMILPOracle:
             assigned = [batch[idx].service_time_s * x[(idx, sid)] for idx in admissible_indices if (idx, sid) in x]
             if assigned:
                 backlog = sum(max(0.0, t - step_s) for t in st.slot_free_at_s)
-                prob += backlog + pulp.lpSum(assigned) - excess[sid] <= st.spec.gpu_capacity * 60.0
+                prob += backlog + pulp.lpSum(assigned) - excess[sid] <= st.spec.gpu_capacity * window_s
                 obj_terms.append((0.25 / max(1.0, st.spec.gpu_capacity * 25.0)) * excess[sid])
         prob += pulp.lpSum(obj_terms)
-        prob.solve(pulp.PULP_CBC_CMD(msg=False))
+        status = prob.solve(pulp.PULP_CBC_CMD(msg=False))
+        if status != pulp.LpStatusOptimal:
+            raise RuntimeError(f"CBC failed: {pulp.LpStatus[status]}")
+        self.windows[-1].update(status="optimal", gap=0.0)
         chosen_map: Dict[int, str] = {}
         for idx in admissible_indices:
             feas, _ = req_feasible[idx]
@@ -269,5 +316,5 @@ class ConstrainedMILPOracle:
                     chosen_map[idx] = sid
                     break
             if idx not in chosen_map:
-                chosen_map[idx] = feas[0]
+                raise RuntimeError("Missing CBC assignment")
         return chosen_map

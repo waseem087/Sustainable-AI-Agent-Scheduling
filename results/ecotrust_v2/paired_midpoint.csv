@@ -1,0 +1,13 @@
+scenario,treatment,baseline,metric,n_blocks,base_mean,ecotrust_mean,mean_diff,ci95_lo,ci95_hi,rel_change_pct,hedges_g,p_raw,holm_family_m,p_holm
+borg_congested,A3_ecotrust_dt,A3_arrival_lookup,carbon_per_1k,10,338.779,338.8332,0.0541,-0.0211,0.1249,0.02,0.403,0.232421875,6,1.0
+borg_congested,A3_ecotrust_dt,A3_arrival_lookup,water_per_1k,10,54.8248,54.8238,-0.001,-0.0041,0.0021,-0.0,-0.172,0.572265625,6,1.0
+borg_congested,A3_ecotrust_dt,A3_arrival_lookup,mean_queue_wait_s,10,1.3255,1.3259,0.0004,-0.0093,0.0082,0.03,0.022,0.431640625,6,1.0
+borg_congested,A3_ecotrust_dt,A3_arrival_lookup,p99_latency_s,10,72.2096,72.1951,-0.0145,-0.0921,0.0631,-0.02,-0.098,0.91015625,6,1.0
+borg_congested,A3_ecotrust_dt,A3_arrival_lookup,slo_over_admitted_pct,10,98.8685,98.8705,0.002,-0.0144,0.0238,0.0,0.055,0.65234375,6,1.0
+borg_congested,A3_ecotrust_dt,A3_arrival_lookup,mae_queue_s,10,0.7307,0.7287,-0.0019,-0.014,0.0075,-0.26,-0.092,0.8203125,6,1.0
+alibaba_congested,A3_ecotrust_dt,A3_arrival_lookup,carbon_per_1k,8,358.2913,358.329,0.0377,-0.2343,0.1882,0.01,0.09,0.1953125,6,0.9765625
+alibaba_congested,A3_ecotrust_dt,A3_arrival_lookup,water_per_1k,8,54.3568,54.3539,-0.003,-0.0064,0.001,-0.01,-0.46,0.1953125,6,0.9765625
+alibaba_congested,A3_ecotrust_dt,A3_arrival_lookup,mean_queue_wait_s,8,172.1814,173.1144,0.9329,0.0005,2.7841,0.54,0.317,0.25,6,0.9765625
+alibaba_congested,A3_ecotrust_dt,A3_arrival_lookup,p99_latency_s,8,1060.0881,1062.5557,2.4676,0.0164,5.7695,0.23,0.45,0.078125,6,0.46875
+alibaba_congested,A3_ecotrust_dt,A3_arrival_lookup,slo_over_admitted_pct,8,92.7774,92.8071,0.0298,-0.0034,0.0823,0.03,0.369,0.3515625,6,0.9765625
+alibaba_congested,A3_ecotrust_dt,A3_arrival_lookup,mae_queue_s,8,7.9565,7.8046,-0.1519,-0.4887,0.0318,-1.91,-0.289,0.3828125,6,0.9765625
