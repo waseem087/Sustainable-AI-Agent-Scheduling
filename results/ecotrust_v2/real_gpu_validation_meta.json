@@ -1,0 +1,47 @@
+{
+  "model": "microsoft/Phi-3.5-mini-instruct",
+  "dry_run": false,
+  "n_requests": 80,
+  "max_ctx": 512,
+  "max_gen": 192,
+  "target_rho": 0.8,
+  "slo_s": 21.8,
+  "heartbeat_period_s": 60.0,
+  "drought_window": [
+    36,
+    52
+  ],
+  "gpus": [
+    "Tesla T4",
+    "Tesla T4"
+  ],
+  "cuda_version": "13.0",
+  "torch_version": "2.11.0+cu130",
+  "python_version": "3.13.16",
+  "power_backend": "pynvml",
+  "grid_profiles": {
+    "madrid": {
+      "raw_ci_g_per_kwh": 89.12124999999999,
+      "ci_pue_g_per_it_kwh": 108.72792499999998,
+      "wi_pue_wl_per_it_kwh": 10.469672490805122,
+      "pue": 1.22,
+      "wsf": 0.4325
+    },
+    "mumbai": {
+      "raw_ci_g_per_kwh": 686.2083333333334,
+      "ci_pue_g_per_it_kwh": 878.3466666666667,
+      "wi_pue_wl_per_it_kwh": 16.907894451034974,
+      "pue": 1.28,
+      "wsf": 0.6649
+    }
+  },
+  "calibration": {
+    "measured_tok_per_s": 25.990687487625628,
+    "measured_mean_service_s": 8.277020020520844,
+    "measured_mean_gpu_watts": 66.2243438823315,
+    "measured_peak_vram_gb": 7.39422607421875,
+    "r2_tokens_vs_latency": 0.8726045807680846,
+    "r2_duration_vs_energy": 0.9992378644878868,
+    "decision_overhead_pct_of_service": 0.002581569206110721
+  }
+}

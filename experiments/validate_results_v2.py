@@ -442,6 +442,23 @@ def check_manuscript(tex_path: Path, df: pd.DataFrame, day_stats: pd.DataFrame, 
                     f"journal Table VII mismatch {r.config} {r.arm}")
             checked_cells += 2
 
+        t8_match = re.search(r"\\label\{tab:real_gpu\}.*?\\end\{table\}", no_c, re.S)
+        require(t8_match is not None, "journal.tex Table VIII missing")
+        rg = pd.read_csv(D / "real_gpu_validation_summary.csv")
+        require(len(rg) == 5 and (rg.audit_verified == 1).all(), "real GPU summary invalid")
+        for r in rg.itertuples():
+            for tok in (
+                f"{r.active_carbon_g_per_1k:.2f}",
+                f"{r.full_run_carbon_g_per_1k:.2f}",
+                f"{r.active_water_wl_per_1k:.2f}",
+                f"{r.mean_queue_wait_s:.2f}",
+                f"{r.p99_latency_s:.2f}",
+                f"{r.slo_over_admitted_pct:.1f}\\%",
+                f"{int(r.policy_violations)}",
+            ):
+                require(tok in t8_match.group(0), f"journal Table VIII missing {tok} for {r.arm}")
+                checked_cells += 1
+
     pdf_note = ""
     pdf_path = tex_path.with_suffix(".pdf")
     if pdf_path.exists():
@@ -510,6 +527,11 @@ def main():
     require(len(bw) == 7776 and (bw.lower <= bw.A3_ecotrust_dt + 1e-7).all(), "certified bound_windows invalid")
     require(len(bs) == 118, f"bound_scores row count {len(bs)} != 118")
     print(f"Verified {len(bw)} certified 10-min LP-dual lower-bound windows.")
+    rg_sum = pd.read_csv(D / "real_gpu_validation_summary.csv")
+    rg_req = pd.read_csv(D / "real_gpu_validation_requests.csv")
+    require(len(rg_sum) == 5 and len(rg_req) == 400 and (rg_sum.audit_verified == 1).all(), "real GPU artifacts invalid")
+    require(int(rg_sum.loc[rg_sum.arm == "A3_ecotrust_dt", "policy_violations"].iloc[0]) == 0, "real GPU EcoTrust violations")
+    print(f"Verified {len(rg_req)} real dual-T4 GPU prototype inferences (5 live arms, 100% HMAC verified).")
 
     for ext in ("pdf", "png"):
         figs = sorted((ROOT / "results/figures").glob(f"fig*.{ext}"))
