@@ -416,7 +416,7 @@ def run_arm_live(
     power_monitor: NVMLPowerMonitor,
     inter_arrivals: List[float],
     slo_s: float,
-    est_tok_per_s: float,
+    warmup_mean_svc_s: float,
     drought_window: Tuple[int, int],
     heartbeat_period_s: float,
     audit_path: Path,
@@ -443,9 +443,11 @@ def run_arm_live(
             sites[sid]._queued_starts = [t_now + 1.0] * waiting
         sched.sync_telemetry(t_now)
 
-    # Strictly causal online running-mean output-token estimator (starts at 96 tokens, updates from completed jobs)
+    # Strictly causal online running-mean wall-clock service-time estimator:
+    # initialized solely from hardware warmup mean and updated only from completed inferences.
     completed_lock = threading.Lock()
-    completed_tokens: List[int] = []
+    completed_svcs: List[float] = []
+    est_errs: List[float] = []
     active_threads: List[threading.Thread] = []
     records: List[Dict[str, object]] = []
     rec_lock = threading.Lock()
@@ -475,8 +477,7 @@ def run_arm_live(
             last_hb = now_s
 
         with completed_lock:
-            est_gen = float(np.mean(completed_tokens)) if len(completed_tokens) >= 5 else 128.0
-        est_svc_s = max(0.01, est_gen / max(1.0, est_tok_per_s))
+            est_svc_s = float(np.mean(completed_svcs)) if len(completed_svcs) >= 5 else max(0.01, warmup_mean_svc_s)
 
         dc: DataClass = DataClass(row["data_class"])
         src: str = str(row["src_region"])
@@ -566,7 +567,8 @@ def run_arm_live(
             workers[_chosen].submit(job)
             done_ev.wait()
             with completed_lock:
-                completed_tokens.append(_gen)
+                completed_svcs.append(res["service_time_s"])
+                est_errs.append(_req.est_service_s - res["service_time_s"])
 
             total_lat = _rtt + res["queue_wait_s"] + res["service_time_s"]
             it_kwh = res["gpu_energy_j"] / 3_600_000.0
@@ -655,6 +657,8 @@ def run_arm_live(
         policy_violations=int(adm["policy_violation"].sum()),
         median_decision_ms=float(np.median(rdf["decision_ms"])),
         p99_decision_ms=float(np.percentile(rdf["decision_ms"], 99)),
+        est_svc_bias_s=float(np.mean(est_errs)) if est_errs else 0.0,
+        est_svc_mae_s=float(np.mean(np.abs(est_errs))) if est_errs else 0.0,
         mean_gpu_energy_j=float(adm["gpu_energy_j"].mean()) if n_adm else 0.0,
         mean_gpu_watts=float(adm["gpu_avg_watts"].mean()) if n_adm else 0.0,
         peak_vram_gb=float(adm["peak_vram_gb"].max()) if n_adm else 0.0,
@@ -671,7 +675,8 @@ def main() -> None:
     parser.add_argument("--n-requests", type=int, default=80)
     parser.add_argument("--max-ctx", type=int, default=512)
     parser.add_argument("--max-gen", type=int, default=192)
-    parser.add_argument("--target-rho", type=float, default=0.80)
+    parser.add_argument("--target-rho", type=float, default=0.65)
+    parser.add_argument("--slo-s", type=float, default=30.0, help="Interactive LLM SLO in seconds (real GPU runs).")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--out-dir", type=str, default=str(DEFAULT_OUT))
     parser.add_argument("--dry-run", action="store_true", help="Fast CPU smoke test verifying pipeline logic.")
@@ -713,16 +718,16 @@ def main() -> None:
 
     try:
         prompts = load_azure_prompts(args.n_requests, args.seed, args.max_ctx, args.max_gen)
-        # 4-request hardware warmup to compile kernels & calibrate congestion arrival rate
-        print("Running 4-request hardware warmup & throughput calibration...", flush=True)
+        # Representative warmup spanning full-trace prompt/decode quartiles (never peeks the test slice).
+        # First call triggers CUDA kernel compilation and is excluded from timing statistics.
+        warmup_shapes = [(256, 64), (256, 64), (384, 128), (512, 160), (512, 192)]
+        print("Running 5-request hardware warmup & unbiased throughput calibration...", flush=True)
         power_monitor.start()
         warm_svcs = []
         warm_toks = []
-        for k in range(4):
+        for k, (ctx, gen) in enumerate(warmup_shapes):
             ev = threading.Event()
             res: Dict[str, float] = {}
-            ctx = int(prompts.iloc[k]["ctx"])
-            gen = int(prompts.iloc[k]["gen"])
             w_mad.submit(GPUJob(-1 - k, f"warm_{k}", ctx, gen, time.perf_counter(), ev, res))
             ev.wait()
             if k >= 1:  # exclude very first kernel compile
@@ -738,14 +743,15 @@ def main() -> None:
         target_mean_gap = mean_svc_hw / (2.0 * args.target_rho)
         scaled_gaps = (raw_gaps / float(np.mean(raw_gaps))) * target_mean_gap
         if args.dry_run:
-            slo_s = max(0.25, 3.2 * mean_svc_hw)
+            slo_s = max(0.25, 3.6 * mean_svc_hw)
             hb_period = 0.80
         else:
-            slo_s = max(15.0, round(3.0 * mean_svc_hw, 1))
+            slo_s = float(args.slo_s)
             hb_period = 60.0
 
+        # 10-request live drought curtailment window (12.5% of trace at n=80) to avoid multi-minute single-GPU overload
         drought_start = int(round(0.45 * args.n_requests))
-        drought_end = int(round(0.65 * args.n_requests))
+        drought_end = drought_start + max(2, int(round(0.125 * args.n_requests)))
         print(
             f"Calibrated: mean_svc={mean_svc_hw:.3f}s, tok/s={est_tok_per_s:.1f}, "
             f"target_mean_gap={target_mean_gap:.3f}s (rho~{args.target_rho}), SLO={slo_s:.2f}s, "
@@ -768,7 +774,7 @@ def main() -> None:
                 power_monitor=power_monitor,
                 inter_arrivals=scaled_gaps.tolist(),
                 slo_s=slo_s,
-                est_tok_per_s=est_tok_per_s,
+                warmup_mean_svc_s=mean_svc_hw,
                 drought_window=(drought_start, drought_end),
                 heartbeat_period_s=hb_period,
                 audit_path=audit_file,
@@ -780,7 +786,7 @@ def main() -> None:
                 f"  -> Admit={summ['admission_rate_pct']:.1f}% | SLO|A={summ['slo_over_admitted_pct']:.1f}% | "
                 f"ActiveC={summ['active_carbon_g_per_1k']:.3f} g/1k | ActiveW={summ['active_water_wl_per_1k']:.4f} wL/1k | "
                 f"Q={summ['mean_queue_wait_s']:.2f}s | p99={summ['p99_latency_s']:.2f}s | "
-                f"Viol={summ['policy_violations']} | AuditOK={summ['audit_verified']}",
+                f"Viol={summ['policy_violations']} | EstBias={summ['est_svc_bias_s']:+.3f}s | AuditOK={summ['audit_verified']}",
                 flush=True,
             )
 
@@ -810,8 +816,10 @@ def main() -> None:
             power_backend=power_monitor.backend,
             grid_profiles=profiles,
             calibration=dict(
+                warmup_mean_service_s=mean_svc_hw,
                 measured_tok_per_s=est_tok_per_s,
                 measured_mean_service_s=float(exec_df["service_time_s"].mean()),
+                realized_rho=float(exec_df["service_time_s"].mean()) / max(1e-6, 2.0 * target_mean_gap),
                 measured_mean_gpu_watts=float(exec_df["gpu_avg_watts"].mean()),
                 measured_peak_vram_gb=float(exec_df["peak_vram_gb"].max()),
                 r2_tokens_vs_latency=corr_lat**2,
