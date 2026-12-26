@@ -529,9 +529,12 @@ def main():
     print(f"Verified {len(bw)} certified 10-min LP-dual lower-bound windows.")
     rg_sum = pd.read_csv(D / "real_gpu_validation_summary.csv")
     rg_req = pd.read_csv(D / "real_gpu_validation_requests.csv")
-    require(len(rg_sum) == 5 and len(rg_req) == 400 and (rg_sum.audit_verified == 1).all(), "real GPU artifacts invalid")
+    rg_v1 = pd.read_csv(D / "real_gpu_validation_v1_summary.csv")
+    require(len(rg_sum) == 5 and len(rg_req) == 400 and (rg_sum.audit_verified == 1).all(), "real GPU v2 artifacts invalid")
+    require(len(rg_v1) == 5 and (rg_v1.audit_verified == 1).all(), "real GPU v1 companion invalid")
     require(int(rg_sum.loc[rg_sum.arm == "A3_ecotrust_dt", "policy_violations"].iloc[0]) == 0, "real GPU EcoTrust violations")
-    print(f"Verified {len(rg_req)} real dual-T4 GPU prototype inferences (5 live arms, 100% HMAC verified).")
+    require(int(rg_v1.loc[rg_v1.arm == "A3_ecotrust_dt", "policy_violations"].iloc[0]) == 0, "real GPU v1 EcoTrust violations")
+    print(f"Verified {len(rg_req)} primary + {int(rg_v1.audit_records.sum())} companion real dual-T4 GPU inferences (100% HMAC verified).")
 
     for ext in ("pdf", "png"):
         figs = sorted((ROOT / "results/figures").glob(f"fig*.{ext}"))

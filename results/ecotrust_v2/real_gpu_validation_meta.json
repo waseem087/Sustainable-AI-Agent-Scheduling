@@ -4,12 +4,12 @@
   "n_requests": 80,
   "max_ctx": 512,
   "max_gen": 192,
-  "target_rho": 0.8,
-  "slo_s": 21.8,
+  "target_rho": 0.65,
+  "slo_s": 30.0,
   "heartbeat_period_s": 60.0,
   "drought_window": [
     36,
-    52
+    46
   ],
   "gpus": [
     "Tesla T4",
@@ -36,12 +36,14 @@
     }
   },
   "calibration": {
-    "measured_tok_per_s": 25.990687487625628,
-    "measured_mean_service_s": 8.277020020520844,
-    "measured_mean_gpu_watts": 66.2243438823315,
+    "warmup_mean_service_s": 5.1728504847500005,
+    "measured_tok_per_s": 26.29111365212265,
+    "measured_mean_service_s": 8.835359731149751,
+    "realized_rho": 1.1102164739108813,
+    "measured_mean_gpu_watts": 66.96741136124967,
     "measured_peak_vram_gb": 7.39422607421875,
-    "r2_tokens_vs_latency": 0.8726045807680846,
-    "r2_duration_vs_energy": 0.9992378644878868,
-    "decision_overhead_pct_of_service": 0.002581569206110721
+    "r2_tokens_vs_latency": 0.8296387043754667,
+    "r2_duration_vs_energy": 0.9987973967583316,
+    "decision_overhead_pct_of_service": 0.002633650548811209
   }
 }
