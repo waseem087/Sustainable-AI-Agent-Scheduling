@@ -1,6 +1,8 @@
 """End-to-end reconciliation of hybrid code, CSVs, figures, and both IEEE manuscripts (fix.tex & journal.tex)."""
 import json
 import re
+import tarfile
+import tempfile
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -8,6 +10,7 @@ import pandas as pd
 import run_ecotrust_10day_suite as suite
 import report_results as paper
 import reproduce_waterwise as ww_runner
+from ecotrust_dt.audit import HashChainedAuditLog
 
 D = suite.OUT_DIR
 ROOT = suite.ROOT
@@ -531,10 +534,30 @@ def main():
                 require(pd.isna(saved) if value is None else np.isclose(saved, value, rtol=1e-10), f"{tag} {key}")
         print("Verified 23 WaterWise baseline runs from raw outputs.")
     else:
-        print("Verified 23 WaterWise baseline runs from baseline_summary.csv (raw JSON dumps omitted).")
+        archive = ROOT / "results/baseline/borg_s40_order_raw.tar.gz"
+        if archive.exists():
+            with tempfile.TemporaryDirectory() as tmp:
+                with tarfile.open(archive, "r:gz") as tf:
+                    tf.extractall(tmp, filter="data")
+                checked = 0
+                for r in ww.itertuples():
+                    order = "numsort" if r.trace_order == "numeric_sorted" else "listdir"
+                    suffix = "" if r.node_capacity == 35 else f"_cap{r.node_capacity}"
+                    tag = f"{r.trace}_{r.optimizer}_th{r.threshold}_s{r.seed}_{order}{suffix}"
+                    d = Path(tmp) / tag
+                    if d.exists():
+                        metrics = ww_runner.parse_waterwise_outputs(d, r.optimizer, r.threshold)
+                        for key, value in metrics.items():
+                            saved = getattr(r, key)
+                            require(pd.isna(saved) if value is None else np.isclose(saved, value, rtol=1e-10), f"{tag} {key}")
+                        checked += 1
+                require(checked == 4, f"expected 4 archived Borg s40 runs, checked {checked}")
+            print("Verified 23 WaterWise runs from baseline_summary.csv (4 Borg Seed-40 runs also verified from borg_s40_order_raw.tar.gz; remaining 19 raw dirs omitted).")
+        else:
+            print("Verified 23 WaterWise runs from baseline_summary.csv only (raw outputs omitted).")
 
     req_txt = (ROOT / "requirements.txt").read_text(encoding="utf-8")
-    require("PuLP==2.9.0" in req_txt, "requirements.txt must pin PuLP==2.9.0")
+    require("PuLP==2.9.0" in req_txt and "pypdf" in req_txt, "requirements.txt must pin PuLP==2.9.0 and include pypdf")
     bw = pd.read_csv(D / "bound_windows.csv")
     bs = pd.read_csv(D / "bound_scores.csv")
     require(len(bw) == 7776 and (bw.lower <= bw.A3_ecotrust_dt + 1e-7).all(), "certified bound_windows invalid")
@@ -547,7 +570,21 @@ def main():
     require(len(rg_v1) == 5 and (rg_v1.audit_verified == 1).all(), "real GPU v1 companion invalid")
     require(int(rg_sum.loc[rg_sum.arm == "A3_ecotrust_dt", "policy_violations"].iloc[0]) == 0, "real GPU EcoTrust violations")
     require(int(rg_v1.loc[rg_v1.arm == "A3_ecotrust_dt", "policy_violations"].iloc[0]) == 0, "real GPU v1 EcoTrust violations")
-    print(f"Verified {len(rg_req)} primary + {int(rg_v1.audit_records.sum())} companion real dual-T4 GPU inferences (100% HMAC verified).")
+    gpu_logs = sorted((D / "gpu_audit_logs").rglob("*.jsonl"))
+    require(len(gpu_logs) == 10, f"expected 10 GPU SHA-256 dispatch logs, got {len(gpu_logs)}")
+    total_chain_recs = 0
+    for lp in gpu_logs:
+        log = HashChainedAuditLog.from_jsonl(lp)
+        ok, err = log.verify_chain()
+        require(ok, f"GPU SHA-256 chain failed ({lp}): {err}")
+        total_chain_recs += len(log.entries)
+    require(total_chain_recs == 800, f"expected 800 GPU dispatch records, got {total_chain_recs}")
+    v2_inf = int(rg_sum.admitted_requests.sum())
+    v1_inf = int(rg_v1.admitted_requests.sum())
+    print(
+        f"Verified {total_chain_recs} dual-T4 dispatch records ({v2_inf} v2 + {v1_inf} v1 = {v2_inf + v1_inf} completed inferences) "
+        f"and {len(gpu_logs)} internal SHA-256 chains (independent HMAC verification requires retained keys)."
+    )
 
     cc_runs = pd.read_csv(ROOT / "results/compliance_cost/runs.csv")
     cc_meta = json.loads((ROOT / "results/compliance_cost/run_metadata.json").read_text(encoding="utf-8"))
@@ -563,13 +600,18 @@ def main():
         require(len(figs) == 6 and all(p.stat().st_size > 1000 for p in figs), f"figures ({ext})")
     print("Verified all 6 PDF + PNG IEEE figures (fig0..fig5).")
 
+    skipped = []
     for tex_name, is_j in (("fix.tex", False), ("journal.tex", True)):
         tex_p = ROOT / tex_name
         if tex_p.exists():
             check_manuscript(tex_p, df, day, ww, is_journal=is_j)
         else:
+            skipped.append(tex_name)
             print(f"Skipped manuscript reconciliation ({tex_name} not present in public artifact repo).")
-    print("ALL HYBRID INVARIANTS & MANUSCRIPT RECONCILIATIONS PASSED 100%!")
+    if skipped:
+        print(f"ALL EXECUTED CHECKS PASSED (skipped absent manuscripts: {', '.join(skipped)}).")
+    else:
+        print("ALL HYBRID INVARIANTS & MANUSCRIPT RECONCILIATIONS PASSED 100%!")
 
 
 if __name__ == "__main__":
