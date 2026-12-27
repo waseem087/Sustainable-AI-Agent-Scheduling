@@ -2,6 +2,8 @@
 
 This engineering log links each stage of our reproduction-first methodology to tracked source modules, datasets, benchmark scripts, automated checks, and CSV summaries inside this repository.
 
+> **Archival Note:** Tables and run counts in Steps 9–11 below reflect an earlier preliminary snapshot (`1,080` + `90` runs) retained for engineering provenance. For the final published counts (`1,462` core runs, `7,776` bound windows, `20` completion-based Azure runs, `800` dual-T4 records, and `864` Shapley compliance-cost replays), see [README.md](../README.md) and `results/ecotrust_v2/runs_10day.csv`.
+
 ---
 
 ## Steps 1–2: Reference Selection & Reproducibility Audit
@@ -65,7 +67,7 @@ Running `WaterWise` via a 10-minute sliding-window MILP assumes uniform zone eli
 
 ---
 
-## Steps 9–11: `EcoTrust` v2 Architecture & Experimental Suite (`1,080` + `90` Runs)
+## Steps 9–11: `EcoTrust` v2 Architecture & Experimental Suite (Preliminary `1,080` + `90`-Run Snapshot — Superseded)
 
 ### Package Structure (`src/ecotrust_dt/`)
 - `models.py`: Immutable site specifications (`gpu_capacity`, `gpu_memory_gb`, `supports_attestation`, `pue`, tariffs, inter-zone RTT) and request governance metadata.

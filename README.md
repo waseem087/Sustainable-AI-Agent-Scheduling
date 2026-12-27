@@ -1,6 +1,6 @@
 # EcoTrust: Fail-Closed Carbon-Water Cloud Scheduling Artifact
 
-This repository contains the reproducibility artifact, codebase, datasets, verified experimental outputs, automated test suite, and publication figures for **EcoTrust**, an $O(|S|)$ fail-closed carbon- and water-aware scheduler for regulated AI-agent workloads across federated cloud-edge GPU clusters.
+This repository contains the reproducibility artifact, codebase, datasets, verified experimental outputs, automated test suite, and publication figures for **EcoTrust**, an $O(|S|)$ fail-closed carbon- and water-aware scheduler for regulated AI inference workloads across federated cloud-edge GPU clusters.
 
 ## Environment Setup & Verification
 
