@@ -1,0 +1,9 @@
+{
+  "n_blocks": 54,
+  "n_replays": 864,
+  "common_always_eq_all_on": true,
+  "workers": 4,
+  "elapsed_s": 1414.91,
+  "bootstrap_resamples": 4000,
+  "bootstrap_seed": 2026
+}

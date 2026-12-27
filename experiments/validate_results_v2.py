@@ -1,4 +1,5 @@
 """End-to-end reconciliation of hybrid code, CSVs, figures, and both IEEE manuscripts (fix.tex & journal.tex)."""
+import json
 import re
 from pathlib import Path
 import numpy as np
@@ -459,6 +460,18 @@ def check_manuscript(tex_path: Path, df: pd.DataFrame, day_stats: pd.DataFrame, 
                 require(tok in t8_match.group(0), f"journal Table VIII missing {tok} for {r.arm}")
                 checked_cells += 1
 
+        t9_match = re.search(r"\\label\{tab:compliance_cost\}.*?\\end\{table\}", no_c, re.S)
+        require(t9_match is not None, "journal.tex Table IX missing")
+        cc_sum = pd.read_csv(ROOT / "results/compliance_cost/shapley_summary.csv")
+        cc_a3 = cc_sum[cc_sum.arm == "A3_ecotrust_dt"]
+        for sc_name in ("borg_congested", "alibaba_congested"):
+            for rule in ("R", "A", "D"):
+                for met in ("rejected_pct", "carbon_per_1k", "water_per_1k", "mean_queue_wait_s", "p99_latency_s", "slo_met_pct"):
+                    val = float(cc_a3[(cc_a3.scenario == sc_name) & (cc_a3.rule == rule) & (cc_a3.metric == met)].mean_share.iloc[0])
+                    tok = f"${val:+.2f}$"
+                    require(tok in t9_match.group(0), f"journal Table IX missing {tok} for {(sc_name, rule, met)}")
+                    checked_cells += 1
+
     pdf_note = ""
     pdf_path = tex_path.with_suffix(".pdf")
     if pdf_path.exists():
@@ -535,6 +548,15 @@ def main():
     require(int(rg_sum.loc[rg_sum.arm == "A3_ecotrust_dt", "policy_violations"].iloc[0]) == 0, "real GPU EcoTrust violations")
     require(int(rg_v1.loc[rg_v1.arm == "A3_ecotrust_dt", "policy_violations"].iloc[0]) == 0, "real GPU v1 EcoTrust violations")
     print(f"Verified {len(rg_req)} primary + {int(rg_v1.audit_records.sum())} companion real dual-T4 GPU inferences (100% HMAC verified).")
+
+    cc_runs = pd.read_csv(ROOT / "results/compliance_cost/runs.csv")
+    cc_meta = json.loads((ROOT / "results/compliance_cost/run_metadata.json").read_text(encoding="utf-8"))
+    require(len(cc_runs) == 864 and cc_meta["common_always_eq_all_on"] is True, "compliance_cost runs invalid")
+    for r in cc_runs.itertuples():
+        for rule in ("R", "A", "D"):
+            if rule in r.rules_on:
+                require(getattr(r, f"broken_{rule}") == 0, f"compliance_cost broken rule {rule}")
+    print("Verified 864 compliance-cost 2^3 Shapley replays (0 enabled-rule violations).")
 
     for ext in ("pdf", "png"):
         figs = sorted((ROOT / "results/figures").glob(f"fig*.{ext}"))
