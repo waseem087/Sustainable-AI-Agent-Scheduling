@@ -154,6 +154,7 @@ def run_one(
     time_length: int = 1440,
     node_capacity: int = 35,
     numeric_sort: bool = False,
+    pin_lex: bool = False,
     reuse_cached: bool = False,
 ) -> dict[str, Any]:
     """Execute one WaterWise run in a clean subprocess and parse its outputs."""
@@ -193,16 +194,19 @@ def run_one(
             **metrics,
         }
 
-    if numeric_sort:
-        # Inline wrapper that overrides only utils.read_selected_traces to sort app1..app10 numerically
+    if numeric_sort or pin_lex:
+        # Inline wrapper that overrides only utils.read_selected_traces to pin file order
+        sort_expr = (
+            "key=lambda x: int(re.search(r'(\\d+)', x).group(1))"
+            if numeric_sort else ""
+        )
         code = (
             "import os, re, pandas as pd, utils, fire, main\n"
             "from pathlib import Path\n"
             "def sorted_traces(which_trace):\n"
             "    app_lst = ['black','cache','canneal','dedup','graph','memory','serving','media','netdedup','swaptions']\n"
             "    d = f'{Path(utils.__file__).parents[0]}/{which_trace}_trace/'\n"
-            "    files = sorted([f for f in os.listdir(d) if f.endswith('.csv')], "
-            "key=lambda x: int(re.search(r'(\\d+)', x).group(1)))\n"
+            f"    files = sorted([f for f in os.listdir(d) if f.endswith('.csv')], {sort_expr})\n"
             "    return [pd.read_csv(os.path.join(d, f), header=None).iloc[:, 0].tolist() for f in files], app_lst\n"
             "utils.read_selected_traces = sorted_traces\n"
             "main.read_selected_traces = sorted_traces\n"
@@ -255,10 +259,17 @@ def run_one(
 
 def main() -> None:
     reuse_cached = "--reuse-cached" in sys.argv
+    pin_lex = "--pin-lex" in sys.argv
     SUMMARY_DIR.mkdir(parents=True, exist_ok=True)
     RAW_OUT_DIR.mkdir(parents=True, exist_ok=True)
 
     env = collect_environment()
+    borg_dir = WW_DIR / "borg_trace"
+    raw_files = [f for f in os.listdir(borg_dir) if f.endswith(".csv")]
+    env["borg_trace_files_os_listdir"] = raw_files
+    env["borg_trace_files_lex"] = sorted(raw_files)
+    env["borg_trace_files_numeric"] = sorted(raw_files, key=lambda x: int(re.search(r"(\d+)", x).group(1)))
+    env["pin_lex"] = pin_lex
     (SUMMARY_DIR / "environment.json").write_text(json.dumps(env, indent=2), encoding="utf-8")
     print("Environment:", json.dumps(env))
 
@@ -298,7 +309,7 @@ def main() -> None:
     def run_case(case):
         opt, trace, threshold, seed, numeric, capacity = case
         row = run_one(opt, trace, threshold, seed, node_capacity=capacity,
-                      numeric_sort=numeric, reuse_cached=reuse_cached)
+                      numeric_sort=numeric, pin_lex=(pin_lex and not numeric), reuse_cached=reuse_cached)
         print(case, row["completed_jobs"], row["wall_time_s"], flush=True)
         return row
 

@@ -1,0 +1,32 @@
+{
+  "borg_windows_ntfs_lexicographic_order": [
+    "app10_instances.csv",
+    "app1_instances.csv",
+    "app2_instances.csv",
+    "app3_instances.csv",
+    "app4_instances.csv",
+    "app5_instances.csv",
+    "app6_instances.csv",
+    "app7_instances.csv",
+    "app8_instances.csv",
+    "app9_instances.csv"
+  ],
+  "numeric_sorted_order": [
+    "app1_instances.csv",
+    "app2_instances.csv",
+    "app3_instances.csv",
+    "app4_instances.csv",
+    "app5_instances.csv",
+    "app6_instances.csv",
+    "app7_instances.csv",
+    "app8_instances.csv",
+    "app9_instances.csv",
+    "app10_instances.csv"
+  ],
+  "observed_borg_seed40_base_carbon_g": {
+    "lexicographic": 43131.81592,
+    "numeric_sorted": 47285.437205,
+    "relative_shift_pct": 9.6301
+  },
+  "note": "Windows NTFS os.listdir() returned lexicographic order (app10 before app1). Non-lexicographic filesystems (e.g., Linux ext4) can produce different shifts unless pinned via --pin-lex or numeric sorting."
+}
