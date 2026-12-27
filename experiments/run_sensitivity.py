@@ -203,7 +203,7 @@ def azure_replay(job):
     """
     _, i, seed, _, *env = job
     path = suite.ROOT / "baseline/azure/AzureLLMInferenceTrace_conv.csv"
-    if hashlib.sha256(path.read_bytes()).hexdigest() != "2f1e5b666d4e3055fdbba98598ce2ec307767b9064e03e2fa46676dbcc7d0bf8":
+    if hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest() != "be1f42e58b67bd9dd19681e7cba0c1d79ef83bd99669322ec5b439acb7360035":
         raise ValueError("Unexpected Azure trace revision")
     with path.open(encoding="utf8") as file:
         trace = sorted(csv.DictReader(file), key=lambda x: x["TIMESTAMP"])
