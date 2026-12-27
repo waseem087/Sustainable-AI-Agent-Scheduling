@@ -143,13 +143,13 @@ def baseline():
 
     data = b.query("trace=='alibaba' and optimizer=='waterwise'").groupby("node_capacity").completed_jobs.mean()
     pct = data / 41170.0 * 100.0
-    bars = c.bar(["cap = 35\n(Documented)", "cap = 260\n(Script Override)"], pct.values, width=0.44, color=[RUST, GREEN])
+    bars = c.bar(["cap = 35\n(Documented)", "cap = 260\n(Launcher Script)"], pct.values, width=0.44, color=[RUST, GREEN])
     labels = [f"{pct.iloc[0]:.1f}%\n({int(round(data.iloc[0])):,}/41,170)",
               f"{pct.iloc[1]:.1f}%\n({int(round(data.iloc[1])):,}/41,170)"]
     c.bar_label(bars, labels=labels, padding=3.5, fontsize=7.3)
     c.set(
         ylabel="Alibaba Day-1 Completions (%)", ylim=(0, 132),
-        title="(b) Alibaba Node-Capacity Override",
+        title="(b) Alibaba Node-Capacity Difference",
     )
     save(fig, "fig1_waterwise_baseline")
 
@@ -236,7 +236,7 @@ def governance():
     b.bar_label(b1, fmt="%.3f", padding=2.5, fontsize=7.0)
     b.bar_label(b2, fmt="%.3f", padding=2.5, fontsize=7.0)
     b.set(
-        xticks=xi, xticklabels=["In-Memory\nHMAC", "Buffered\nJSONL", "Batched\nfsync / 100"],
+        xticks=xi, xticklabels=["In-Memory\nSHA-256", "Buffered\nJSONL", "Batched\nfsync / 100"],
         title="(b) Local Decision & Audit I/O (14,927 rec.)",
         ylabel="Decision Time (ms)", ylim=(0, 0.80),
     )

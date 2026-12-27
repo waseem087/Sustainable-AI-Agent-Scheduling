@@ -412,7 +412,7 @@ def check_manuscript(tex_path: Path, df: pd.DataFrame, day_stats: pd.DataFrame, 
 
     io_df = paper.load("audit_io_overhead").set_index("mode")
     for mode, lbl in [
-        ("memory", "In-Memory HMAC (ms)"),
+        ("memory", "In-Memory SHA-256 (ms)"),
         ("buffered", "Buffered JSONL (ms)"),
         ("fsync", "Batched texttt{fsync}/100 (ms)"),
     ]:
