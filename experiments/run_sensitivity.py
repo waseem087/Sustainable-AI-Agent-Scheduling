@@ -4,6 +4,7 @@ import csv
 import hashlib
 import heapq
 import tempfile
+import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import replace
 from datetime import datetime
@@ -121,14 +122,84 @@ def causal_output_token_estimates(
     return estimates
 
 
+def run_azure_online(
+    day,
+    base_requests: list,
+    gen_tokens: list[int],
+    prefills_s: list[float],
+    rate: float,
+    arm: str,
+    seed: int,
+    est_mode: str,
+    bootstrap_tokens: float = 128.0,
+    lag_s: float = 60.0,
+) -> dict:
+    """Replay Azure trace updating the running output-length mean only after admitted completions."""
+    sites = day.sites()
+    sched = suite.EcoTrustScheduler(sites, suite.SchedulerConfig(
+        arm=arm, seed=seed * 100 + day.day, enable_audit=True,
+        polled_telemetry_mode=True, polled_drought_drift=True,
+    ))
+    completed_heap: list[tuple[float, int]] = []
+    obs_sum = 0.0
+    obs_count = 0
+    reqs = []
+    cursor = 0
+    start = time.perf_counter()
+    try:
+        for step in range(1440):
+            day.refresh(sites, step * 60)
+            sched.sync_telemetry(step * 60)
+            while cursor < len(base_requests) and base_requests[cursor].arrival_step == step:
+                base = base_requests[cursor]
+                now = base.arrival_s
+                if est_mode == "causal_mean":
+                    while completed_heap and completed_heap[0][0] <= now:
+                        _, finished_gen = heapq.heappop(completed_heap)
+                        obs_sum += finished_gen
+                        obs_count += 1
+                    etok = (obs_sum / obs_count) if obs_count > 0 else bootstrap_tokens
+                else:
+                    etok = 128.0
+                req = replace(base, estimated_service_time_s=prefills_s[cursor] + etok / rate)
+                reqs.append(req)
+                for sid, st in sites.items():
+                    st.drought_restricted = day.restricted(sid, now)
+                dec = sched.schedule_request(req, now, env_lookup=day.lookup)
+                # Release output length ONLY for admitted jobs, lag_s after client-visible completion.
+                if est_mode == "causal_mean" and dec.selected_site is not None:
+                    heapq.heappush(completed_heap, (now + dec.total_latency_s + lag_s, gen_tokens[cursor]))
+                cursor += 1
+    finally:
+        sched.close()
+    elapsed = time.perf_counter() - start
+    day.evaluate(sites, reqs, sched.decisions)
+    audit = sched.audit
+    head = audit.entries[-1].record_hash if audit.entries else audit.GENESIS_HASH
+    verified, message = audit.verify_chain(head, len(reqs))
+    if not verified:
+        raise ValueError(message)
+    mae = sched.twin.mae_summary()
+    if arm == "A1_round_robin":
+        mae = dict.fromkeys(mae, float("nan"))
+    row = suite._summarize_decisions("azure", arm, day.day, seed, sched.decisions,
+                                     sched.decision_times_ms, verified, mae, elapsed)
+    row["audit_status"] = "memory"
+    row["p95_decision_ms"] = float(np.percentile(sched.decision_times_ms, 95)) if reqs else 0.0
+    row["quote_requests"] = sum(
+        d.selected_site is not None and suite.HardPolicyFilter.needs_attestation(r)
+        for r, d in zip(reqs, sched.decisions))
+    return row
+
+
 def azure_replay(job):
     """Replay the public Microsoft Azure conversational LLM trace across realistic rho < 1 regimes.
 
     Evaluates 4 paired regimes (20 runs across 5 policy-safe arms):
-      1. 8-site moderate (78 GPUs, v=50 tok/s, rho=0.38, causal online mean estimator)
-      2. 8-site congested (23 GPUs, v=100 tok/s, rho=0.79, causal online mean estimator)
-      3. 5-site cloud-only congested (17 GPUs, v=150 tok/s, rho=0.83, causal online mean estimator)
-      4. 8-site congested biased-prior ablation (23 GPUs, v=100 tok/s, rho=0.79, fixed 128-token median)
+      1. 8-site moderate (78 GPUs, v=50 tok/s, rho=0.38, completion-based causal mean estimator)
+      2. 8-site congested (23 GPUs, v=100 tok/s, rho=0.79, completion-based causal mean estimator)
+      3. 5-site cloud-only congested (17 GPUs, v=150 tok/s, rho=0.83, completion-based causal mean estimator)
+      4. 8-site congested under-estimating prior ablation (23 GPUs, v=100 tok/s, fixed 128-token median)
     """
     _, i, seed, _, *env = job
     path = suite.ROOT / "baseline/azure/AzureLLMInferenceTrace_conv.csv"
@@ -152,23 +223,19 @@ def azure_replay(job):
     rows = []
     for cfg_name, topology, congested, rate, est_mode in configs:
         services_s = [pf + g / rate for pf, g in zip(prefills_s, gen_tokens, strict=True)]
-        if est_mode == "causal_mean":
-            est_toks = causal_output_token_estimates(arrivals_s, services_s, gen_tokens)
-        else:
-            est_toks = [128.0] * len(trace)
-        requests = []
-        for j, (arr, pf, svc, etok) in enumerate(zip(arrivals_s, prefills_s, services_s, est_toks, strict=True)):
-            requests.append(replace(
+        base_requests = []
+        for j, (arr, pf, svc) in enumerate(zip(arrivals_s, prefills_s, services_s, strict=True)):
+            base_requests.append(replace(
                 template[j], request_id=f"azure_{j}", arrival_s=arr, arrival_step=int(arr // 60),
                 workload_type="llm_inference", gpu_memory_gb=24, service_time_s=svc,
-                estimated_service_time_s=pf + etok / rate, energy_kwh=svc * 0.00024,
+                estimated_service_time_s=pf + 128.0 / rate, energy_kwh=svc * 0.00024,
                 slo_seconds=30.0, weights=WEIGHTS["Balanced"]))
         day = topology(i, *env, congested)
         total_slots = sum(st.spec.gpu_capacity for st in day.sites().values())
         span_s = max(1.0, arrivals_s[-1] - arrivals_s[0])
         rho = sum(services_s) / (span_s * total_slots)
         for arm in COMPARATORS:
-            row, _ = suite.run_online(day, requests, "azure", arm, seed)
+            row = run_azure_online(day, base_requests, gen_tokens, prefills_s, rate, arm, seed, est_mode)
             row.update(
                 config=cfg_name,
                 sites=len(day.sites()),
