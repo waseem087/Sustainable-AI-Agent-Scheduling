@@ -101,7 +101,7 @@ def architecture():
     ax.text((x2 + bw + x3) / 2, yb + bh / 2 + 0.15, "Log", va="bottom", ha="center", fontsize=6.7, color=RUST)
     # Scorer -> Dispatch/Audit
     arrow((x3 + bw / 2, yt - 0.07), (x3 + bw / 2, yb + bh + 0.07), color=GREEN)
-    ax.text(x3 + bw / 2 + 0.14, 2.13, "Placed ($i^*$)", va="center", ha="left", fontsize=6.8, color=GREEN)
+    ax.text(x3 + bw / 2 + 0.14, 2.13, "Selected ($i^*$)", va="center", ha="left", fontsize=6.8, color=GREEN)
     # State Sync -> Request/Heartbeat
     arrow((x1 + bw / 2, yb + bh + 0.07), (x1 + bw / 2, yt - 0.07), color=GREEN)
     ax.text(x1 + bw / 2 + 0.14, 2.13, "Predicted $\\hat{q}_i, \\hat{R}_i$", va="center", ha="left", fontsize=6.8, color=GREEN)
@@ -280,7 +280,7 @@ def latency(borg, ali):
     for arm, lbl, mk, col in series:
         dvals = ali[ali.arm == arm].groupby("day").p99_latency_s.mean()
         b.plot(dvals.index + 1, dvals.values, marker=mk, ms=4.2, lw=1.35, label=lbl, color=col)
-    b.annotate("Day 1 burst\n(302 min)", xy=(1.08, 6200), xytext=(2.15, 1150),
+    b.annotate("Day 1\n(302 active min)", xy=(1.08, 6200), xytext=(2.15, 1150),
                fontsize=7.2, color=RUST,
                arrowprops=dict(arrowstyle="-|>", lw=0.85, color=RUST))
     b.set(
@@ -303,9 +303,9 @@ def azure():
 
     cfgs = [
         ("8site_78gpu_v50_causal", "8-Site Mod.\n($\\rho=0.38$)"),
-        ("8site_23gpu_v100_causal", "8-Site Cong.\n($\\rho=0.78$)"),
+        ("8site_23gpu_v100_causal", "8-Site Cong.\n($\\rho=0.785$)"),
         ("5site_17gpu_v150_causal", "5-Site Cloud\n($\\rho=0.83$)"),
-        ("8site_23gpu_v100_biased128", "Biased 128\n($\\rho=0.78$)"),
+        ("8site_23gpu_v100_biased128", "Biased 128\n($\\rho=0.785$)"),
     ]
     arms = [
         (ECO, "EcoTrust (A3)", GREEN),
@@ -329,13 +329,13 @@ def azure():
 
     a.set(
         xticks=x, ylabel="Operational Carbon (g CO$_2$e / 1k)", ylim=(0, 290),
-        title="(a) Real Azure LLM Trace: Carbon Footprint",
+        title="(a) Azure LLM Trace Replay: Carbon Footprint",
     )
     a.set_xticklabels([lbl for _, lbl in cfgs], fontsize=7.2)
 
     b.set(
         xticks=x, ylabel="Admitted-Request SLO (%)", ylim=(0, 112),
-        title="(b) Real Azure LLM Trace: Admitted SLO",
+        title="(b) Azure LLM Trace Replay: Admitted SLO",
     )
     b.set_xticklabels([lbl for _, lbl in cfgs], fontsize=7.2)
 
