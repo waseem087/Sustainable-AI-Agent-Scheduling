@@ -2,8 +2,16 @@ cff-version: 1.2.0
 title: "EcoTrust: Fail-Closed Carbon-Water Cloud Scheduling for Regulated AI Inference Workloads"
 message: "If you use this software or experimental artifact, please cite it using the metadata below."
 type: software
+version: "v2.0.6"
+date-released: "2027-01-02"
+doi: "10.5281/zenodo.25696344"
 license: Apache-2.0
 repository-code: "https://github.com/waseem087/Sustainable-AI-Agent-Scheduling"
+url: "https://doi.org/10.5281/zenodo.25696344"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25696344"
+    description: "Zenodo concept DOI resolving to the latest archived release (including v2.0.6)"
 authors:
   - family-names: Akhtar
     given-names: Muhammad Waseem
